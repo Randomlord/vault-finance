@@ -41,7 +41,7 @@ import {
   setPrivateNetwork,
   usesTailscaleClient,
 } from "../../lib/privateNetwork.js";
-import { REVIEW_SLIDE_LABELS, type ReviewPrefs } from "../../lib/reviewPrefs.js";
+import { PERIOD_OPTIONS, REVIEW_SLIDE_LABELS, type ReviewPrefs } from "../../lib/reviewPrefs.js";
 import { shareableInviteLink } from "../../lib/serverRoute.js";
 import { runChecks, type UiCheck } from "../../lib/startupChecks.js";
 import { useCheckActions } from "../../lib/useCheckActions.js";
@@ -2725,10 +2725,7 @@ function ReviewSection() {
           <label>Default review</label>
           <Segmented
             aria-label="Default review"
-            options={[
-              { value: "week", label: "Weekly" },
-              { value: "month", label: "Monthly" },
-            ]}
+            options={PERIOD_OPTIONS}
             value={prefs.defaultPeriod}
             onChange={(defaultPeriod) => update({ defaultPeriod })}
           />

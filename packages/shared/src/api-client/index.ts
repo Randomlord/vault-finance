@@ -133,6 +133,7 @@ import { DebtPlan, type UpdateDebtPlanRequest } from "../schemas/debts.js";
 import {
   MonthlyReport,
   PeriodReview,
+  ReviewInsights,
   YearlyReport,
   type ReviewPeriod,
 } from "../schemas/reports.js";
@@ -968,12 +969,20 @@ export class ApiClient {
       `/reports/yearly${year ? `?year=${year}` : ""}`,
     );
   }
-  /** Weekly or monthly finance review (the presenter's data). */
+  /** Weekly, monthly or yearly finance review (the presenter's data). */
   periodReview(period: ReviewPeriod, start?: string) {
     return this.request(
       PeriodReview,
       "GET",
       `/reports/review?period=${period}${start ? `&start=${start}` : ""}`,
+    );
+  }
+  /** AI wins / concerns / suggestions for a review (slow: the model writes it). */
+  reviewInsights(period: ReviewPeriod, start?: string) {
+    return this.request(
+      ReviewInsights,
+      "GET",
+      `/reports/review/insights?period=${period}${start ? `&start=${start}` : ""}`,
     );
   }
   /** Raw CSV text — the caller saves it (download in browser, dialog in Tauri). */
