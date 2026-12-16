@@ -35,6 +35,7 @@ export type PageId =
   | "goals"
   | "networth"
   | "reports"
+  | "meetings"
   | "assistant"
   | "settings";
 
@@ -85,6 +86,14 @@ export const NAV_GROUPS: NavGroup[] = [
         icon: "report",
         title: "Reports",
         keywords: "export csv spending by category year weekly monthly review present slideshow",
+      },
+      {
+        id: "meetings",
+        label: "Meetings",
+        icon: "mic",
+        title: "Finance meetings",
+        keywords: "record transcript notes minutes action items to-do decisions talk",
+        ai: true,
       },
     ],
   },

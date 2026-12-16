@@ -34,6 +34,7 @@ import householdRoutes from "./modules/household/routes.js";
 import memberRoutes from "./modules/members/routes.js";
 import reportRoutes from "./modules/reports/routes.js";
 import voiceRoutes from "./modules/voice/routes.js";
+import meetingRoutes from "./modules/meetings/routes.js";
 import metaRoutes from "./modules/meta/routes.js";
 import mobileRoutes from "./modules/mobile/routes.js";
 import setupRoutes from "./modules/setup/routes.js";
@@ -177,6 +178,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       await api.register(debtRoutes);
       await api.register(reportRoutes, { config: opts.config });
       await api.register(voiceRoutes, { config: opts.config });
+      await api.register(meetingRoutes, { config: opts.config });
     },
     { prefix: "/api/v1" },
   );

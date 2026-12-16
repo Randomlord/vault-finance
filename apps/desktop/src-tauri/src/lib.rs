@@ -73,6 +73,10 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 full_bleed_webview(&window);
             }
+            #[cfg(target_os = "linux")]
+            if let Some(window) = app.get_webview_window("main") {
+                allow_microphone(&window);
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -86,6 +90,36 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+/// Linux: WebKitGTK ships with media capture off and denies permission
+/// requests nobody answers. Meetings record from the microphone, so turn
+/// capture on and grant microphone requests (the page only asks for audio,
+/// and only when someone presses Record). Camera requests stay denied.
+#[cfg(target_os = "linux")]
+fn allow_microphone(window: &tauri::WebviewWindow) {
+    use webkit2gtk::glib::Cast;
+    use webkit2gtk::{
+        PermissionRequestExt, SettingsExt, UserMediaPermissionRequest, UserMediaPermissionRequestExt, WebViewExt,
+    };
+    let result = window.with_webview(|webview| {
+        let view = webview.inner();
+        if let Some(settings) = WebViewExt::settings(&view) {
+            settings.set_enable_media_stream(true);
+        }
+        view.connect_permission_request(|_, request| {
+            match request.downcast_ref::<UserMediaPermissionRequest>() {
+                Some(media) if media.is_for_audio_device() && !media.is_for_video_device() => {
+                    request.allow();
+                    true
+                }
+                _ => false,
+            }
+        });
+    });
+    if let Err(e) = result {
+        eprintln!("couldn't enable the microphone in the web view: {e}");
+    }
 }
 
 /// iPhone: let the page fill the whole screen. By default the WKWebView's

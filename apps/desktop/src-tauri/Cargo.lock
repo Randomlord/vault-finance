@@ -4751,6 +4751,7 @@ dependencies = [
  "tauri-plugin-updater",
  "thiserror 2.0.21",
  "tokio",
+ "webkit2gtk",
  "windows 0.61.3",
  "windows-future 0.2.1",
  "zbus",

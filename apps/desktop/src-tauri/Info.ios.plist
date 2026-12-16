@@ -8,6 +8,9 @@
 	<!-- The home server is usually on the same Wi-Fi (192.168.x.x). -->
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Vault Finance connects to your household's Vault server on your home network.</string>
+	<!-- Meetings: recorded and transcribed by the household's own server. -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Vault Finance listens during finance meetings you record, so your server can write the notes.</string>
 	<!-- Phone app: no iPad split view. -->
 	<key>UIRequiresFullScreen</key>
 	<true/>

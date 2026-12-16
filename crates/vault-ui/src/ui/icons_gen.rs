@@ -54,6 +54,8 @@ pub fn path(name: &str) -> Option<&'static str> {
         "info" => "M12 3.4a8.6 8.6 0 1 0 0 17.2 8.6 8.6 0 0 0 0-17.2ZM12 11v5.4M12 7.8h.01",
         "play" => "M7.4 4.6v14.8L19.4 12 7.4 4.6Z",
         "pause" => "M8 5v14M16 5v14",
+        "stop" => "M6.6 6.6h10.8v10.8H6.6Z",
+        "mic" => "M12 3.5a2.8 2.8 0 0 0-2.8 2.8v5.4a2.8 2.8 0 0 0 5.6 0V6.3A2.8 2.8 0 0 0 12 3.5ZM6.4 11.4a5.6 5.6 0 0 0 11.2 0M12 17v3.5M8.8 20.5h6.4",
         "expand" => "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
         "shrink" => "M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5",
         "clock" => "M12 3.4a8.6 8.6 0 1 0 0 17.2 8.6 8.6 0 0 0 0-17.2ZM12 7v5.4l3.4 2",
@@ -62,4 +64,4 @@ pub fn path(name: &str) -> Option<&'static str> {
     })
 }
 
-pub const NAMES: [&str; 55] = ["home", "bank", "card", "income", "target", "layers", "receipt", "flow", "invest", "flag", "gift", "report", "sparkle", "settings", "scale", "wallet", "search", "plus", "minus", "close", "check", "menu", "more", "filter", "calendar", "edit", "trash", "download", "upload", "external", "fingerprint", "lock", "user", "logout", "refresh", "sun", "moon", "chevronRight", "chevronLeft", "chevronDown", "chevronUp", "arrowRight", "arrowLeft", "arrowUp", "arrowDown", "trendUp", "trendDown", "alert", "info", "play", "pause", "expand", "shrink", "clock", "inbox"];
+pub const NAMES: [&str; 57] = ["home", "bank", "card", "income", "target", "layers", "receipt", "flow", "invest", "flag", "gift", "report", "sparkle", "settings", "scale", "wallet", "search", "plus", "minus", "close", "check", "menu", "more", "filter", "calendar", "edit", "trash", "download", "upload", "external", "fingerprint", "lock", "user", "logout", "refresh", "sun", "moon", "chevronRight", "chevronLeft", "chevronDown", "chevronUp", "arrowRight", "arrowLeft", "arrowUp", "arrowDown", "trendUp", "trendDown", "alert", "info", "play", "pause", "stop", "mic", "expand", "shrink", "clock", "inbox"];

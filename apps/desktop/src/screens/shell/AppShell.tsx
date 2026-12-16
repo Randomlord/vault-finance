@@ -17,6 +17,8 @@ import { DashboardPage } from "./DashboardPage.js";
 import { DeviceApprovalPrompt } from "./DeviceApprovalPrompt.js";
 import { GivingPage } from "./GivingPage.js";
 import { GoalsPage } from "./GoalsPage.js";
+import { MeetingsPage } from "./MeetingsPage.js";
+import { RecordingPill } from "./MeetingRecordControl.js";
 import { Header } from "./Header.js";
 import { IncomePage } from "./IncomePage.js";
 import { InsightsPage } from "./InsightsPage.js";
@@ -215,6 +217,7 @@ export function AppShell() {
         ) : (
           <AssistantBubble phone={narrow} onOpenPage={() => navigate("assistant")} />
         ))}
+      {page !== "meetings" && <RecordingPill onOpen={() => navigate("meetings")} />}
       <GuidedTour onNavigate={navigate} />
       <CommandPalette
         open={paletteOpen}
@@ -288,6 +291,8 @@ function PageBody({
       return <NetWorthPage onNavigate={onNavigate} />;
     case "reports":
       return <ReportsPage onNavigate={onNavigate} />;
+    case "meetings":
+      return <MeetingsPage />;
     case "assistant":
       return <AssistantPage onNavigate={onNavigate} />;
     case "settings":
