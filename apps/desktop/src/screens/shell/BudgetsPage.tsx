@@ -20,6 +20,7 @@ import {
   Tag,
 } from "@vault/ui";
 import { useRef, useState } from "react";
+import { groupBudgets } from "../../lib/budgetGroups.js";
 import { periodFigures } from "../../lib/budgetPeriod.js";
 import { readSpreadsheet, SPREADSHEET_ACCEPT, SpreadsheetError } from "../../lib/spreadsheet.js";
 import { useChat } from "../../state/chat.js";
@@ -216,17 +217,43 @@ function BudgetsTab({ onNavigate }: { onNavigate: Navigate }) {
               }
             />
           ) : (
-            budgets.map((b) => (
-              <BudgetBar
-                key={b.id}
-                budget={b}
-                category={categoryById.get(b.categoryId)}
-                onClick={() => setEditing(b)}
-                onViewTransactions={() =>
-                  onNavigate("transactions", { categoryId: b.categoryId })
-                }
-              />
-            ))
+            groupBudgets(budgets, categories).map((g) => {
+              const bars = g.budgets.map((b) => (
+                <BudgetBar
+                  key={b.id}
+                  budget={b}
+                  category={categoryById.get(b.categoryId)}
+                  onClick={() => setEditing(b)}
+                  onViewTransactions={() =>
+                    onNavigate("transactions", { categoryId: b.categoryId })
+                  }
+                />
+              ));
+              // A budget on a top-level category with nothing under it needs no heading.
+              if (!g.group || (g.budgets.length === 1 && g.budgets[0]!.categoryId === g.group.id)) return bars;
+              const over = g.spentCents > g.limitCents;
+              return (
+                <section key={g.group.id} className="stack" aria-label={g.group.name}>
+                  <div
+                    className="row t-sm"
+                    style={{
+                      justifyContent: "space-between",
+                      alignItems: "baseline",
+                      paddingBottom: 6,
+                      borderBottom: "1px solid var(--color-divider)",
+                    }}
+                  >
+                    <span className="t-semibold" style={{ fontFamily: "var(--font-heading)" }}>
+                      {g.group.name}
+                    </span>
+                    <span style={{ color: over ? "var(--color-negative)" : "var(--content-tertiary)" }}>
+                      {formatCents(g.spentCents)} of {formatCents(g.limitCents)} this month
+                    </span>
+                  </div>
+                  {bars}
+                </section>
+              );
+            })
           )}
         </div>
       </Panel>
