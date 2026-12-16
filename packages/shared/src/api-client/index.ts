@@ -136,6 +136,12 @@ import {
   YearlyReport,
   type ReviewPeriod,
 } from "../schemas/reports.js";
+import {
+  SpeakResponse,
+  TranscribeResponse,
+  type SpeakRequest,
+  type TranscribeRequest,
+} from "../schemas/voice.js";
 
 /**
  * Transport abstraction: the browser passes global fetch; the Tauri desktop
@@ -372,6 +378,14 @@ export class ApiClient {
   /** Signed-in health checks: AI provider, bank sync, server update. */
   statusDetails() {
     return this.request(StatusDetailsResponse, "GET", "/status/details");
+  }
+
+  // ── Voice (the AI server's speech-to-text and text-to-speech) ──
+  transcribe(body: TranscribeRequest) {
+    return this.request(TranscribeResponse, "POST", "/voice/transcribe", body);
+  }
+  speak(body: SpeakRequest) {
+    return this.request(SpeakResponse, "POST", "/voice/speak", body);
   }
 
   // ── Household ──

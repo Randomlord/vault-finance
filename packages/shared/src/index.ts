@@ -31,6 +31,7 @@ export * from "./schemas/subscriptions.js";
 export * from "./schemas/insights.js";
 export * from "./schemas/debts.js";
 export * from "./schemas/reports.js";
+export * from "./schemas/voice.js";
 export * from "./schemas/categorize.js";
 export * from "./schemas/bank.js";
 export * from "./money.js";
