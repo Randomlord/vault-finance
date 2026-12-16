@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { LayoutMode } from "../../lib/useLayout.js";
 import { useApp } from "../../state/store.js";
 import type { PageId } from "./nav.js";
+import { FeatureRequestButton } from "./FeatureRequestButton.js";
 import { UpdateButton } from "./UpdateButton.js";
 
 export function Header({
@@ -66,6 +67,7 @@ export function Header({
           </Button>
         )}
 
+        <FeatureRequestButton />
         <UpdateButton />
 
         <div style={{ position: "relative" }} ref={menuRef}>

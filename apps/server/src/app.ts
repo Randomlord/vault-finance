@@ -41,6 +41,7 @@ import subscriptionRoutes from "./modules/subscriptions/routes.js";
 import taxRoutes from "./modules/taxes/routes.js";
 import transactionRoutes from "./modules/transactions/routes.js";
 import updateRoutes from "./modules/updates/routes.js";
+import featureRequestRoutes from "./modules/featureRequests/routes.js";
 import { startUpdateChecks } from "./modules/updates/scheduler.js";
 
 /**
@@ -175,6 +176,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
       await api.register(insightRoutes);
       await api.register(debtRoutes);
       await api.register(reportRoutes, { config: opts.config });
+      await api.register(featureRequestRoutes, { config: opts.config });
     },
     { prefix: "/api/v1" },
   );

@@ -33,5 +33,6 @@ export * from "./schemas/debts.js";
 export * from "./schemas/reports.js";
 export * from "./schemas/categorize.js";
 export * from "./schemas/bank.js";
+export * from "./schemas/featureRequests.js";
 export * from "./money.js";
 export * from "./api-client/index.js";
