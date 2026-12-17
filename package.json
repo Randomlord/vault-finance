@@ -1,6 +1,6 @@
 {
   "name": "vault-finance",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "private": true,
   "description": "Self-hosted, AI-powered personal finance \u2014 your finances, your AI, your server.",
   "license": "AGPL-3.0-only",
