@@ -29,7 +29,7 @@ const PARENT_NAME = "Guilt-free spending";
 const PARENT_COLOR = "#e8a33d";
 const PERSON_COLORS = ["#f0b860", "#e98a5b", "#d9a2e8", "#7cc6a4", "#79b0f0", "#f07c9a"];
 
-async function readConfig(app: FastifyInstance): Promise<Config> {
+export async function readConfig(app: FastifyInstance): Promise<Config> {
   try {
     const raw = await readMeta(app.db, META_KEYS.guiltFree);
     const parsed = raw ? (JSON.parse(raw) as Partial<Config>) : {};
