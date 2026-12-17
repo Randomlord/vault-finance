@@ -146,6 +146,20 @@ afterAll(async () => {
 });
 
 describe("meetings", () => {
+  it("labels who was talking when it was marked, and keeps labels out of speech-to-text", async () => {
+    const m = await api("POST", "/meetings", {});
+    expect(m.people).toEqual(["Alex", "Robin"]);
+    heard = ["Groceries were high.", "Let's cut takeout.", "Agreed."];
+    sttPrompts.length = 0;
+    await api("POST", `/meetings/${m.id}/chunks`, { ...clip(0), speaker: "Alex" });
+    await api("POST", `/meetings/${m.id}/chunks`, { ...clip(1), speaker: "Robin" });
+    const last = await api("POST", `/meetings/${m.id}/chunks`, { ...clip(2), speaker: "Robin" });
+    expect(last.transcript).toBe("[Alex] Groceries were high.\n\n[Robin] Let's cut takeout. Agreed.");
+    expect(sttPrompts[2]).toBe("Alex, Robin. Groceries were high. Let's cut takeout.");
+    await api("POST", `/meetings/${m.id}/finish`, { durationSeconds: 30 });
+    sttPrompts.length = 0;
+  });
+
   it("transcribes clips as they come, writes notes, and lets the household tick items off", async () => {
     const started = await api("POST", "/meetings", {}, member);
     expect(started).toMatchObject({ status: "recording", transcript: "", createdByName: "Robin Lake" });

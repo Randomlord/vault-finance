@@ -1,3 +1,4 @@
+import { ApiRequestError } from "@vault/shared";
 import { createStore } from "zustand/vanilla";
 import { cleanSpeech } from "./clean.js";
 import { MIC_TEXT, MicError, type MicFailure } from "./mic.js";
@@ -105,8 +106,19 @@ export function createVoiceController(deps: VoiceDeps) {
       ...(kind === "unsupported" ? {} : { retry: () => void listen() }),
     });
 
-  const noWhisper = (retry: () => void) =>
-    idle({ title: "Can’t reach Whisper", detail: "Check that the AI server is on, then retry", retry });
+  /** Says why speech-to-text failed: an old server and AI settings aren't the AI server being down. */
+  const noWhisper = (e: unknown, retry: () => void) =>
+    idle(
+      e instanceof ApiRequestError && e.status === 404
+        ? { title: "Your Vault server needs an update", detail: "Voice needs server version 0.2.4 or newer" }
+        : e instanceof ApiRequestError && e.code !== "AI_UNAVAILABLE"
+          ? { title: "Voice isn’t available", detail: e.message, retry }
+          : {
+              title: "Can’t reach Whisper",
+              detail: e instanceof ApiRequestError ? e.message : "Check that the AI server is on, then retry",
+              retry,
+            },
+    );
 
   /** Nothing usable was said. */
   const nothing = () => {
@@ -179,10 +191,10 @@ export function createVoiceController(deps: VoiceDeps) {
       } finally {
         clearTimeout(timer);
       }
-    } catch {
+    } catch (e) {
       if (mine !== gen) return;
       // Retry sends the same recording again.
-      noWhisper(() => void transcribe(wav, gen));
+      noWhisper(e, () => void transcribe(wav, gen));
       return;
     }
     if (mine !== gen) return;

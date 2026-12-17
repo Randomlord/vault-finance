@@ -73,8 +73,9 @@ function instructions(names: string[], today: string): string {
   return [
     "You are writing the notes for a household finance meeting from its transcript.",
     `The people in the household: ${names.join(", ") || "unknown"}. Today is ${today}.`,
-    "The transcript is speech-to-text without speaker labels, so it has mistakes; infer who",
-    "said what only when it's clear. Use the household snapshot to get names of budgets,",
+    "The transcript is speech-to-text, so it has mistakes. A paragraph that starts with",
+    "[Name] is what that person said (someone marked who was talking); elsewhere there are",
+    "no speaker labels, so infer who said what only when it's clear. Use the household snapshot to get names of budgets,",
     "goals, bills and accounts right, and real numbers when the transcript refers to them.",
     "Only include decisions and action items that were actually said; never invent any.",
     `Each action item's owner is one of: ${owners} (null when nobody was named).`,
