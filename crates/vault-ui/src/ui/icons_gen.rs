@@ -59,9 +59,10 @@ pub fn path(name: &str) -> Option<&'static str> {
         "expand" => "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5",
         "shrink" => "M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5",
         "clock" => "M12 3.4a8.6 8.6 0 1 0 0 17.2 8.6 8.6 0 0 0 0-17.2ZM12 7v5.4l3.4 2",
+        "bulb" => "M9.2 17.6h5.6M10 20.6h4M12 3.4a5.8 5.8 0 0 0-3.4 10.5c.4.3.6.8.6 1.3v.4h5.6v-.4c0-.5.2-1 .6-1.3A5.8 5.8 0 0 0 12 3.4Z",
         "inbox" => "M3.6 13.4 6.2 5a1.2 1.2 0 0 1 1.1-.8h9.4a1.2 1.2 0 0 1 1.1.8l2.6 8.4M3.6 13.4v5a1.2 1.2 0 0 0 1.2 1.2h14.4a1.2 1.2 0 0 0 1.2-1.2v-5M3.6 13.4h4.6l1.2 2.4h5.2l1.2-2.4h4.6",
         _ => return None,
     })
 }
 
-pub const NAMES: [&str; 57] = ["home", "bank", "card", "income", "target", "layers", "receipt", "flow", "invest", "flag", "gift", "report", "sparkle", "settings", "scale", "wallet", "search", "plus", "minus", "close", "check", "menu", "more", "filter", "calendar", "edit", "trash", "download", "upload", "external", "fingerprint", "lock", "user", "logout", "refresh", "sun", "moon", "chevronRight", "chevronLeft", "chevronDown", "chevronUp", "arrowRight", "arrowLeft", "arrowUp", "arrowDown", "trendUp", "trendDown", "alert", "info", "play", "pause", "stop", "mic", "expand", "shrink", "clock", "inbox"];
+pub const NAMES: [&str; 58] = ["home", "bank", "card", "income", "target", "layers", "receipt", "flow", "invest", "flag", "gift", "report", "sparkle", "settings", "scale", "wallet", "search", "plus", "minus", "close", "check", "menu", "more", "filter", "calendar", "edit", "trash", "download", "upload", "external", "fingerprint", "lock", "user", "logout", "refresh", "sun", "moon", "chevronRight", "chevronLeft", "chevronDown", "chevronUp", "arrowRight", "arrowLeft", "arrowUp", "arrowDown", "trendUp", "trendDown", "alert", "info", "play", "pause", "stop", "mic", "expand", "shrink", "clock", "bulb", "inbox"];

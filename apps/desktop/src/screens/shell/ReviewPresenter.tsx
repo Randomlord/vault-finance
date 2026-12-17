@@ -1,12 +1,11 @@
 import { useKeepUnlocked } from "../../lib/autoLock.js";
 import {
-  formatCents,
   formatCentsWhole,
   type Bill,
-  type BudgetListResponse,
-  type Category,
+  type BucketAccount,
   type Goal,
   type PeriodReview,
+  type ReviewInsights,
   type ReviewPeriod,
   type ReviewTotals,
 } from "@vault/shared";
@@ -14,17 +13,20 @@ import { Button, PieChart, Segmented, Spinner } from "@vault/ui";
 import { createPortal } from "react-dom";
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
+  PERIOD_OPTIONS,
+  PREV_WORD,
   periodLabel,
   periodStart,
   shiftPeriod,
   type ReviewSlideId,
 } from "../../lib/reviewPrefs.js";
+import { TrendChart } from "./TrendChart.js";
 import { useData } from "../../lib/useData.js";
 import { MeetingRecordControl } from "./MeetingRecordControl.js";
 import { useApp } from "../../state/store.js";
 
 /**
- * The weekly / monthly finance review, presented as a full-window slideshow.
+ * The weekly / monthly / yearly finance review, presented as a full-window slideshow.
  * Which slides appear (and in what order) comes from Settings → Finance
  * reviews. Keys: ← → / Space to move, F for full screen, Esc to leave.
  */
@@ -57,42 +59,70 @@ export function ReviewPresenter({
 
   const currentStart = periodStart(period, new Date(), prefs.weekStartsOn);
   const isCurrent = start >= currentStart;
-  const reviewMonth = start.slice(0, 7);
 
   const { data: review, loading, error } = useData<PeriodReview>(
     () => client.periodReview(period, start),
     [client, period, start],
   );
+  // Current state (not per period): what's due next, and where goals and buckets stand.
   const { data: extras } = useData(
     async () => {
-      const [budgets, cats, bills, goals] = await Promise.all([
-        client.budgets(reviewMonth).catch(() => null),
-        client.categories().catch(() => null),
+      const [bills, goals, buckets] = await Promise.all([
         client.bills().catch(() => null),
         client.goals().catch(() => null),
+        client.buckets().catch(() => null),
       ]);
-      return { budgets, categories: cats?.categories ?? [], bills: bills?.bills ?? [], goals: goals?.goals ?? [] };
+      return {
+        bills: bills?.bills ?? [],
+        goals: goals?.goals ?? [],
+        buckets: (buckets?.accounts ?? []).filter((a) => a.buckets.length > 0),
+      };
     },
-    [client, reviewMonth],
+    [client],
   );
-  const wantsAi = aiVisible && period === "month" && prefs.slides.some((s) => s.id === "ai" && s.enabled);
-  const { data: monthly } = useData(
-    () => (wantsAi ? client.monthlyReport(reviewMonth) : Promise.resolve(null)),
-    [client, reviewMonth, wantsAi],
+  const wantsAi = aiVisible && prefs.slides.some((s) => s.id === "ai" && s.enabled);
+  const { data: insights } = useData(
+    () => (wantsAi ? client.reviewInsights(period, start).catch(() => null) : Promise.resolve(null)),
+    [client, period, start, wantsAi],
   );
 
   // Enabled slides, minus any with nothing to show for this period.
   const slides = useMemo(() => {
+    const year = period === "year";
     return prefs.slides
       .filter((s) => s.enabled)
       .map((s) => s.id)
       .filter((id) => {
-        if (id === "ai") return !!monthly?.aiSummary;
-        if (id === "budgets") return (extras?.budgets?.budgets.length ?? 0) > 0;
-        if (id === "goals") return (extras?.goals.length ?? 0) > 0;
-        return true;
+        if (!review) return true;
+        switch (id) {
+          case "months":
+            return year;
+          case "daily":
+          case "bills":
+            return !year;
+          case "budgets":
+            return review.groups.length > 0;
+          case "movers":
+            return movers(review).length > 0;
+          case "oneoffs":
+            return review.oneOffs.length > 0;
+          case "unusual":
+            return review.unusual.length > 0 || review.cleanup.length > 0;
+          case "guiltfree":
+            return review.guiltFree.length > 0;
+          case "goals":
+            return (extras?.goals.length ?? 0) > 0 || (extras?.buckets.length ?? 0) > 0;
+          case "networth":
+            return review.accounts.length > 0;
+          case "giving":
+            return review.givingCents > 0 || (review.subscriptions?.yearlyCents ?? 0) > 0;
+          case "ai":
+            return !!insights && (!!insights.summary || insights.wins.length + insights.concerns.length + insights.suggestions.length > 0);
+          default:
+            return true;
+        }
       });
-  }, [prefs.slides, monthly, extras]);
+  }, [prefs.slides, period, review, insights, extras]);
   const count = slides.length;
   const safeIndex = Math.min(index, Math.max(0, count - 1));
 
@@ -168,13 +198,13 @@ export function ReviewPresenter({
 
   const slideId = slides[safeIndex];
   const label = periodLabel(period, start);
-  const prevWord = period === "week" ? "last week" : "last month";
+  const prevWord = PREV_WORD[period];
 
   return createPortal(
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`${period === "week" ? "Weekly" : "Monthly"} finance review`}
+      aria-label={`${PERIOD_OPTIONS.find((o) => o.value === period)!.label} finance review`}
       style={{
         position: "fixed",
         inset: 0,
@@ -200,10 +230,7 @@ export function ReviewPresenter({
       >
         <Segmented
           aria-label="Review period"
-          options={[
-            { value: "week", label: "Weekly" },
-            { value: "month", label: "Monthly" },
-          ]}
+          options={PERIOD_OPTIONS}
           value={period}
           onChange={changePeriod}
         />
@@ -268,11 +295,10 @@ export function ReviewPresenter({
               label={label}
               prevWord={prevWord}
               compare={prefs.compare}
-              budgets={extras?.budgets ?? null}
-              categories={extras?.categories ?? []}
               bills={extras?.bills ?? []}
               goals={extras?.goals ?? []}
-              aiSummary={monthly?.aiSummary ?? null}
+              buckets={extras?.buckets ?? []}
+              insights={insights ?? null}
             />
           ) : null}
         </div>
@@ -329,11 +355,10 @@ interface SlideProps {
   label: string;
   prevWord: string;
   compare: boolean;
-  budgets: BudgetListResponse | null;
-  categories: Category[];
   bills: Bill[];
   goals: Goal[];
-  aiSummary: string | null;
+  buckets: BucketAccount[];
+  insights: ReviewInsights | null;
 }
 
 function Slide(props: SlideProps) {
@@ -392,27 +417,36 @@ function Slide(props: SlideProps) {
       return <BillsSlide {...props} />;
     case "goals":
       return <GoalsSlide {...props} />;
+    case "months":
+      return <MonthsSlide {...props} />;
+    case "movers":
+      return <MoversSlide {...props} />;
+    case "oneoffs":
+      return <OneOffsSlide {...props} />;
+    case "unusual":
+      return <UnusualSlide {...props} />;
+    case "guiltfree":
+      return <GuiltFreeSlide {...props} />;
+    case "networth":
+      return <NetWorthSlide {...props} />;
+    case "giving":
+      return <GivingSlide {...props} />;
     case "ai":
-      return (
-        <SlideFrame kicker={label} title="AI summary">
-          <div style={{ fontSize: "clamp(1.05rem, 2vw, 1.4rem)", lineHeight: 1.65, whiteSpace: "pre-line", maxWidth: 760 }}>
-            {props.aiSummary}
-          </div>
-        </SlideFrame>
-      );
+      return <AiSlide {...props} />;
   }
 }
 
 function OverviewSlide({ review, label, prevWord, compare }: SlideProps) {
   const p = review.previous;
+  const title = { week: "Your week in money", month: "Your month in money", year: "Your year in money" }[review.period];
   return (
-    <SlideFrame kicker={label} title={review.period === "week" ? "Your week in money" : "Your month in money"}>
+    <SlideFrame kicker={label} title={title}>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16 }}>
         <BigStat label="Income" cents={review.incomeCents} prev={compare ? p.incomeCents : null} prevWord={prevWord} goodWhenUp />
         <BigStat label="Spending" cents={review.spendingCents} prev={compare ? p.spendingCents : null} prevWord={prevWord} />
         <BigStat label="Saved" cents={review.savedCents} prev={compare ? p.savedCents : null} prevWord={prevWord} goodWhenUp signed />
       </div>
-      <p style={{ marginTop: 22, fontSize: "var(--text-base)", color: "var(--content-secondary)" }}>
+      <p style={{ marginTop: 22, fontSize: "var(--text-base)", color: "var(--content-secondary)", lineHeight: 1.6 }}>
         {headline(review, compare ? p : null, prevWord)}
       </p>
     </SlideFrame>
@@ -428,8 +462,86 @@ function headline(review: PeriodReview, prev: ReviewTotals | null, prevWord: str
     if (Math.abs(diff) >= 100)
       parts.push(`Spending was ${formatCentsWhole(Math.abs(diff))} ${diff > 0 ? "more" : "less"} than ${prevWord}.`);
   }
+  if (review.average && review.average.spendingCents > 0 && !review.pace) {
+    const pct = Math.round(((review.spendingCents - review.average.spendingCents) / review.average.spendingCents) * 100);
+    const span = review.period === "week" ? "3-week" : "3-month";
+    if (Math.abs(pct) >= 3) parts.push(`That's ${Math.abs(pct)}% ${pct > 0 ? "above" : "below"} your ${span} average.`);
+    else parts.push(`Right in line with your ${span} average.`);
+  }
+  if (review.pace) {
+    const { projectedSpendingCents: projected, budgetCents: budget, elapsedDays, totalDays } = review.pace;
+    let line = `Day ${elapsedDays} of ${totalDays}: on pace to spend ${formatCentsWhole(projected)}`;
+    if (budget > 0) {
+      const gap = budget - projected;
+      line += gap >= 0 ? `, ${formatCentsWhole(gap)} under budget` : `, ${formatCentsWhole(-gap)} over budget`;
+    }
+    parts.push(`${line}.`);
+  }
+  const oneOff = review.oneOffs.reduce((s, o) => s + o.spentCents, 0);
+  if (oneOff > 0) parts.push(`Without one-time events, everyday spending was ${formatCentsWhole(review.spendingCents - oneOff)}.`);
   parts.push(`${review.transactionCount} ${review.transactionCount === 1 ? "transaction" : "transactions"}.`);
   return parts.join(" ");
+}
+
+/** Yearly: income vs spending for each month, with the savings rate under it. */
+function MonthsSlide({ review, label }: SlideProps) {
+  const [hover, setHover] = useState<number | null>(null);
+  const months = review.months;
+  const max = Math.max(1, ...months.flatMap((m) => [m.incomeCents, m.spendingCents]));
+  const shown = hover != null ? months[hover] : null;
+  const monthName = (m: string) =>
+    utc(`${m}-01`).toLocaleDateString(undefined, { month: "short", timeZone: "UTC" });
+  return (
+    <SlideFrame kicker={label} title="Month by month">
+      <div style={{ display: "flex", gap: 24, marginBottom: 14, flexWrap: "wrap" }}>
+        <Legend color="var(--color-positive)" text="Income" />
+        <Legend color="var(--color-accent)" text="Spending" />
+        <MiniStat
+          label={shown ? monthName(shown.month) : "hover a month"}
+          value={
+            shown
+              ? `${formatCentsWhole(shown.incomeCents)} in · ${formatCentsWhole(shown.spendingCents)} out`
+              : review.savingsRate != null
+                ? `${Math.round(review.savingsRate * 100)}% saved this year`
+                : "—"
+          }
+        />
+      </div>
+      <div
+        role="img"
+        aria-label={`Income and spending per month, ${label}`}
+        style={{ display: "flex", alignItems: "flex-end", gap: "clamp(3px, 1vw, 12px)", height: "clamp(160px, 34vh, 320px)", borderBottom: "1px solid var(--color-divider)" }}
+      >
+        {months.map((m, i) => (
+          <div
+            key={m.month}
+            onMouseEnter={() => setHover(i)}
+            onMouseLeave={() => setHover(null)}
+            title={`${monthName(m.month)}: ${formatCentsWhole(m.incomeCents)} in, ${formatCentsWhole(m.spendingCents)} out`}
+            style={{ flex: 1, height: "100%", display: "flex", alignItems: "flex-end", gap: 2, opacity: hover == null || hover === i ? 1 : 0.5 }}
+          >
+            {[
+              { v: m.incomeCents, c: "var(--color-positive)" },
+              { v: m.spendingCents, c: "var(--color-accent)" },
+            ].map((b, k) => (
+              <div key={k} style={{ flex: 1, height: `${Math.max(b.v > 0 ? 1.5 : 0, (b.v / max) * 100)}%`, background: b.c, borderRadius: "3px 3px 0 0" }} />
+            ))}
+          </div>
+        ))}
+      </div>
+      <div style={{ display: "flex", gap: "clamp(3px, 1vw, 12px)", marginTop: 6 }}>
+        {months.map((m) => (
+          <div key={m.month} style={{ flex: 1, textAlign: "center", fontSize: "var(--text-2xs)", color: "var(--content-tertiary)", minWidth: 0 }}>
+            <div>{monthName(m.month).slice(0, 3)}</div>
+            <div style={{ fontWeight: 600, color: m.netCents < 0 ? "var(--color-negative)" : "var(--content-secondary)" }}>
+              {m.savingsRate != null ? `${Math.round(m.savingsRate * 100)}%` : "–"}
+            </div>
+          </div>
+        ))}
+      </div>
+      <p style={{ fontSize: "var(--text-xs)", color: "var(--content-tertiary)" }}>Percent under each month: share of income kept.</p>
+    </SlideFrame>
+  );
 }
 
 function CategoriesSlide({ review, label, compare, prevWord }: SlideProps) {
@@ -535,34 +647,322 @@ function DailyBars({ review }: { review: PeriodReview }) {
   );
 }
 
-function BudgetsSlide({ budgets, categories, label, review }: SlideProps) {
-  if (!budgets) return null;
-  const names = new Map(categories.map((c) => [c.id, c]));
-  const rows = [...budgets.budgets].sort((a, b) => b.spentCents / b.amountCents - a.spentCents / a.amountCents);
-  const monthName = periodLabel("month", `${budgets.month}-01`);
+/** Each spending group against its budgets, with what went over. */
+function BudgetsSlide({ review, label, prevWord, compare }: SlideProps) {
+  const budgeted = review.groups.reduce((s, g) => s + g.budgetCents, 0);
+  const spentInBudgeted = review.groups.filter((g) => g.budgetCents > 0).reduce((s, g) => s + g.spentCents, 0);
+  const avgWord = review.period === "week" ? "3-week avg" : "3-month avg";
   return (
-    <SlideFrame kicker={review.period === "week" ? `${label} · ${monthName} budgets` : label} title="Budgets">
-      <p style={{ marginTop: 0, color: "var(--content-secondary)" }}>
-        {formatCents(budgets.totalSpentCents)} spent of {formatCents(budgets.totalBudgetedCents)} budgeted
-      </p>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "14px 28px" }}>
-        {rows.slice(0, 10).map((b) => {
-          const cat = names.get(b.categoryId);
-          const pct = b.amountCents > 0 ? b.spentCents / b.amountCents : 0;
-          const over = pct > 1;
-          return (
-            <div key={b.id}>
-              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-                <span>{cat?.name ?? "Category"}</span>
-                <span style={{ fontWeight: 600, color: over ? "var(--color-negative)" : undefined }}>
-                  {formatCents(b.spentCents)} / {formatCents(b.amountCents)}
-                  {over ? " · over" : ""}
+    <SlideFrame kicker={label} title="Budget vs actual">
+      {budgeted > 0 && (
+        <p style={{ marginTop: 0, color: "var(--content-secondary)" }}>
+          {formatCentsWhole(spentInBudgeted)} spent of {formatCentsWhole(budgeted)} budgeted
+          {review.period === "week" ? " (monthly budgets shared out by day)" : ""}
+        </p>
+      )}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))", gap: "16px 32px", alignItems: "start" }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          {review.groups.map((g) => {
+            const pct = g.budgetCents > 0 ? g.spentCents / g.budgetCents : 0;
+            const over = g.budgetCents > 0 && g.spentCents > g.budgetCents;
+            return (
+              <details key={g.categoryId ?? "none"}>
+                <summary style={{ cursor: g.children.length ? "pointer" : "default", listStyle: "none" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 4 }}>
+                    <span style={{ fontWeight: 600, minWidth: 0 }}>
+                      <span aria-hidden="true" style={{ display: "inline-block", width: 9, height: 9, borderRadius: "var(--radius-sm)", background: g.color, marginRight: 7 }} />
+                      {g.name}
+                    </span>
+                    <span style={{ fontWeight: 600, whiteSpace: "nowrap", color: over ? "var(--color-negative)" : undefined }}>
+                      {formatCentsWhole(g.spentCents)}
+                      {g.budgetCents > 0 ? ` / ${formatCentsWhole(g.budgetCents)}` : ""}
+                    </span>
+                  </div>
+                  {g.budgetCents > 0 && <Bar pct={pct} color={over ? "var(--color-negative)" : g.color} />}
+                  {compare && (
+                    <div style={{ display: "flex", gap: 12, marginTop: 4, flexWrap: "wrap" }}>
+                      <Delta now={g.spentCents} prev={g.previousSpentCents} prevWord={prevWord} />
+                      {g.averageCents != null && <Delta now={g.spentCents} prev={g.averageCents} prevWord={avgWord} />}
+                    </div>
+                  )}
+                </summary>
+                <div style={{ padding: "6px 0 0 16px", display: "flex", flexDirection: "column", gap: 4 }}>
+                  {g.children.map((c) => (
+                    <div key={c.categoryId} style={{ display: "flex", justifyContent: "space-between", fontSize: "var(--text-sm)", color: "var(--content-secondary)" }}>
+                      <span>{c.name}</span>
+                      <span style={{ color: c.budgetCents > 0 && c.spentCents > c.budgetCents ? "var(--color-negative)" : undefined }}>
+                        {formatCentsWhole(c.spentCents)}
+                        {c.budgetCents > 0 ? ` / ${formatCentsWhole(c.budgetCents)}` : ""}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            );
+          })}
+        </div>
+        <div style={statCard}>
+          <div style={{ fontWeight: 600, marginBottom: 10 }}>
+            {review.overBudget.length === 0 ? "Nothing went over budget 🎉" : `Over budget (${review.overBudget.length})`}
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            {review.overBudget.slice(0, 8).map((o) => (
+              <div key={o.categoryId} style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                <span style={{ minWidth: 0 }}>{o.name}</span>
+                <span style={{ whiteSpace: "nowrap" }}>
+                  <strong style={{ color: "var(--color-negative)" }}>+{formatCentsWhole(o.overCents)}</strong>
+                  <span style={{ color: "var(--content-tertiary)", fontSize: "var(--text-xs)" }}> of {formatCentsWhole(o.budgetCents)}</span>
                 </span>
               </div>
-              <Bar pct={pct} color={over ? "var(--color-negative)" : (cat?.color ?? "var(--color-accent)")} />
+            ))}
+          </div>
+          {review.pace && review.pace.budgetCents > 0 && (
+            <p style={{ margin: "12px 0 0", fontSize: "var(--text-sm)", color: "var(--content-secondary)" }}>
+              On pace for {formatCentsWhole(review.pace.projectedSpendingCents)} against {formatCentsWhole(review.pace.budgetCents)} budgeted.
+            </p>
+          )}
+        </div>
+      </div>
+    </SlideFrame>
+  );
+}
+
+/** Categories with the biggest change vs the period before, either way. */
+function movers(review: PeriodReview) {
+  // With nothing before to compare to (the first period of data), every category is a "change".
+  if (review.previous.spendingCents === 0) return [];
+  return review.categories
+    .map((c) => ({ ...c, diff: c.spentCents - c.previousSpentCents }))
+    .filter((c) => Math.abs(c.diff) >= 1_000)
+    .sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff))
+    .slice(0, review.period === "year" ? 10 : 6);
+}
+
+function MoversSlide({ review, label, prevWord }: SlideProps) {
+  const rows = movers(review);
+  return (
+    <SlideFrame kicker={label} title={`Biggest changes vs ${prevWord}`}>
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        {rows.map((c) => (
+          <div
+            key={c.categoryId ?? c.name}
+            style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 2px", borderTop: "1px solid color-mix(in srgb, var(--color-text) 7%, transparent)" }}
+          >
+            <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: "var(--radius-sm)", background: c.color, flex: "none" }} />
+            <span style={{ flex: 1, minWidth: 0 }}>
+              {c.name}
+              <span style={{ display: "block", fontSize: "var(--text-xs)", color: "var(--content-tertiary)" }}>
+                {formatCentsWhole(c.previousSpentCents)} → {formatCentsWhole(c.spentCents)}
+              </span>
+            </span>
+            <span style={{ fontWeight: 600, whiteSpace: "nowrap", color: c.diff > 0 ? "var(--color-negative)" : "var(--color-positive)" }}>
+              {c.diff > 0 ? "▲ +" : "▼ −"}
+              {formatCentsWhole(Math.abs(c.diff))}
+            </span>
+          </div>
+        ))}
+      </div>
+    </SlideFrame>
+  );
+}
+
+function OneOffsSlide({ review, label }: SlideProps) {
+  const oneOff = review.oneOffs.reduce((s, o) => s + o.spentCents, 0);
+  return (
+    <SlideFrame kicker={label} title="One-time events">
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16, marginBottom: 22 }}>
+        <BigStat label="Everyday spending" cents={review.spendingCents - oneOff} prev={null} prevWord="" />
+        <BigStat label="One-time events" cents={oneOff} prev={null} prevWord="" />
+      </div>
+      <RankList
+        rows={review.oneOffs.map((o) => ({ key: o.categoryId ?? o.name, name: o.name, meta: "kept apart from everyday", cents: o.spentCents, color: o.color }))}
+        total={review.spendingCents}
+      />
+    </SlideFrame>
+  );
+}
+
+function UnusualSlide({ review, label }: SlideProps) {
+  return (
+    <SlideFrame kicker={label} title="Worth a look">
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))", gap: "16px 32px", alignItems: "start" }}>
+        <div>
+          <div style={{ fontWeight: 600, marginBottom: 10 }}>Unusual charges</div>
+          {review.unusual.length === 0 ? (
+            <Empty>Nothing out of the ordinary.</Empty>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {review.unusual.map((t) => (
+                <div key={t.id} style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.merchantName}</div>
+                    <div style={{ fontSize: "var(--text-xs)", color: "var(--content-tertiary)" }}>
+                      {shortDate(t.postedAt)} · {t.reason}
+                    </div>
+                  </div>
+                  <div style={{ fontWeight: 600, fontSize: "var(--text-lg)", whiteSpace: "nowrap" }}>{formatCentsWhole(-t.amountCents)}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+        <div style={statCard}>
+          <div style={{ fontWeight: 600, marginBottom: 10 }}>To sort out</div>
+          {review.cleanup.length === 0 ? (
+            <Empty>Everything has a category. 🎉</Empty>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {review.cleanup.map((c) => (
+                <div key={c.categoryId ?? "none"} style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+                  <span>
+                    {c.name}
+                    <span style={{ display: "block", fontSize: "var(--text-xs)", color: "var(--content-tertiary)" }}>
+                      {c.count} {c.count === 1 ? "transaction" : "transactions"}
+                    </span>
+                  </span>
+                  <strong>{formatCentsWhole(c.spentCents)}</strong>
+                </div>
+              ))}
+              <p style={{ margin: 0, fontSize: "var(--text-xs)", color: "var(--content-tertiary)" }}>
+                Give these a real category on the Transactions page so budgets see them.
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    </SlideFrame>
+  );
+}
+
+function GuiltFreeSlide({ review, label }: SlideProps) {
+  return (
+    <SlideFrame kicker={label} title="Guilt-free money">
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 240px), 1fr))", gap: 16 }}>
+        {review.guiltFree.map((p) => {
+          const pct = p.budgetCents > 0 ? p.spentCents / p.budgetCents : 0;
+          const over = p.budgetCents > 0 && p.spentCents > p.budgetCents;
+          return (
+            <div key={p.userId} style={statCard}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 600 }}>
+                <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: "50%", background: p.avatarColor ?? "var(--color-accent)" }} />
+                {p.displayName}
+              </div>
+              <div style={{ fontFamily: "var(--font-heading)", fontWeight: 600, fontSize: "clamp(1.6rem, 3.4vw, 2.3rem)", margin: "6px 0" }}>
+                {formatCentsWhole(p.spentCents)}
+              </div>
+              {p.budgetCents > 0 && <Bar pct={pct} color={over ? "var(--color-negative)" : "var(--color-accent)"} />}
+              <div style={{ fontSize: "var(--text-xs)", color: "var(--content-tertiary)", marginTop: 6 }}>
+                {p.budgetCents > 0
+                  ? over
+                    ? `${formatCentsWhole(p.spentCents - p.budgetCents)} over ${formatCentsWhole(p.budgetCents)}`
+                    : `${formatCentsWhole(p.budgetCents - p.spentCents)} left of ${formatCentsWhole(p.budgetCents)}`
+                  : "No weekly amount set for this period"}
+                {` · ${p.count} ${p.count === 1 ? "purchase" : "purchases"}`}
+              </div>
             </div>
           );
         })}
+      </div>
+    </SlideFrame>
+  );
+}
+
+function NetWorthSlide({ review, label, prevWord }: SlideProps) {
+  const { startCents, endCents, byMonth } = review.netWorth;
+  const accounts = [...review.accounts].sort((a, b) => Math.abs(b.endCents - b.startCents) - Math.abs(a.endCents - a.startCents));
+  return (
+    <SlideFrame kicker={label} title="Net worth">
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "16px 32px", alignItems: "start" }}>
+        <div>
+          <BigStat label={`Net worth, end of ${review.period}`} cents={endCents} prev={startCents} prevWord={`start of ${review.period}`} goodWhenUp signed />
+          {byMonth.length >= 2 && (
+            <div style={{ marginTop: 14 }}>
+              <TrendChart history={byMonth} color="var(--color-accent)" height={110} />
+            </div>
+          )}
+          <p style={{ fontSize: "var(--text-xs)", color: "var(--content-tertiary)" }}>
+            Rebuilt from today's balances and the transactions since, so manual balance edits can shift it.
+          </p>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column" }}>
+          {accounts.map((a) => {
+            const diff = a.endCents - a.startCents;
+            return (
+              <div
+                key={a.id}
+                style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 2px", borderTop: "1px solid color-mix(in srgb, var(--color-text) 7%, transparent)" }}
+              >
+                <span style={{ flex: 1, minWidth: 0 }}>
+                  {a.name}
+                  <span style={{ display: "block", fontSize: "var(--text-xs)", color: "var(--content-tertiary)" }}>
+                    {formatCentsWhole(a.startCents)} → {formatCentsWhole(a.endCents)}
+                  </span>
+                </span>
+                <span
+                  title={`change vs ${prevWord === "last year" ? "the start of the year" : "the start"}`}
+                  style={{ fontWeight: 600, whiteSpace: "nowrap", color: diff === 0 ? "var(--content-tertiary)" : diff > 0 ? "var(--color-positive)" : "var(--color-negative)" }}
+                >
+                  {diff === 0 ? "–" : `${diff > 0 ? "+" : "−"}${formatCentsWhole(Math.abs(diff))}`}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </SlideFrame>
+  );
+}
+
+function GivingSlide({ review, label }: SlideProps) {
+  const subs = review.subscriptions;
+  return (
+    <SlideFrame kicker={label} title={!subs ? "Giving" : review.givingCents > 0 ? "Giving and recurring charges" : "Recurring charges"}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "16px 32px", alignItems: "start" }}>
+        {review.givingCents > 0 && <BigStat label={`Given this ${review.period}`} cents={review.givingCents} prev={null} prevWord="" />}
+        {subs && subs.yearlyCents > 0 && (
+          <div>
+            <BigStat label="Recurring charges found, per year (as of today)" cents={subs.yearlyCents} prev={null} prevWord="" />
+            <div style={{ marginTop: 12 }}>
+              <RankList rows={subs.top.map((t) => ({ key: t.name, name: t.name, meta: `${formatCentsWhole(Math.round(t.yearlyCents / 12))} a month`, cents: t.yearlyCents }))} />
+            </div>
+          </div>
+        )}
+      </div>
+    </SlideFrame>
+  );
+}
+
+function AiSlide({ review, label, insights }: SlideProps) {
+  if (!insights) return null;
+  const year = review.period === "year";
+  const columns = year
+    ? [
+        { title: "Wins", items: insights.wins },
+        { title: "Concerns", items: insights.concerns },
+        { title: "Goals for next year", items: insights.suggestions },
+      ]
+    : [
+        { title: "To talk about", items: [...insights.concerns, ...insights.suggestions] },
+        { title: "Going well", items: insights.wins },
+      ];
+  return (
+    <SlideFrame kicker={`${label} · AI`} title={year ? "The year in review" : "What to talk about"}>
+      {insights.summary && (
+        <p style={{ marginTop: 0, fontSize: "clamp(1.05rem, 2vw, 1.3rem)", lineHeight: 1.6, maxWidth: 820 }}>{insights.summary}</p>
+      )}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: "16px 28px" }}>
+        {columns
+          .filter((c) => c.items.length > 0)
+          .map((c) => (
+            <div key={c.title} style={statCard}>
+              <div style={{ fontWeight: 600, marginBottom: 8 }}>{c.title}</div>
+              <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 6, lineHeight: 1.5 }}>
+                {c.items.map((item, i) => (
+                  <li key={i}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
       </div>
     </SlideFrame>
   );
@@ -575,7 +975,7 @@ function BillsSlide({ bills, review }: SlideProps) {
     .sort((a, b) => a.daysUntilDue - b.daysUntilDue);
   const total = upcoming.reduce((s, b) => s + b.amountCents, 0);
   return (
-    <SlideFrame kicker={`Next ${review.period === "week" ? "7" : "31"} days`} title="Upcoming bills">
+    <SlideFrame kicker={`Next ${review.period === "week" ? "7" : "31"} days`} title="Due before the next review">
       {upcoming.length === 0 ? (
         <Empty>Nothing due in the next {review.period}. 🎉</Empty>
       ) : (
@@ -598,9 +998,9 @@ function BillsSlide({ bills, review }: SlideProps) {
   );
 }
 
-function GoalsSlide({ goals, label }: SlideProps) {
+function GoalsSlide({ goals, buckets, label }: SlideProps) {
   return (
-    <SlideFrame kicker={label} title="Savings goals">
+    <SlideFrame kicker={`${label} · as of today`} title="Goals and buckets">
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "18px 28px" }}>
         {goals.map((g) => {
           const pct = g.targetCents > 0 ? g.savedCents / g.targetCents : 0;
@@ -632,6 +1032,30 @@ function GoalsSlide({ goals, label }: SlideProps) {
           );
         })}
       </div>
+      {buckets.map((a) => (
+        <div key={a.accountId} style={{ marginTop: 26 }}>
+          <div style={{ fontWeight: 600, marginBottom: 10 }}>
+            {a.accountName} buckets
+            <span style={{ fontWeight: 400, color: "var(--content-tertiary)", fontSize: "var(--text-sm)" }}>
+              {" "}· {formatCentsWhole(a.balanceCents)}, {formatCentsWhole(a.unassignedCents)} unassigned
+            </span>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "12px 24px" }}>
+            {a.buckets.map((b) => (
+              <div key={b.id}>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: "var(--text-sm)", marginBottom: 3 }}>
+                  <span>{b.name}</span>
+                  <span style={{ fontWeight: 600 }}>
+                    {formatCentsWhole(b.allocatedCents)}
+                    {b.targetCents ? ` / ${formatCentsWhole(b.targetCents)}` : ""}
+                  </span>
+                </div>
+                {b.targetCents ? <Bar pct={b.allocatedCents / b.targetCents} color={b.color} thin /> : null}
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
     </SlideFrame>
   );
 }
@@ -699,6 +1123,7 @@ function BigStat({
           fontFamily: "var(--font-heading)",
           fontWeight: 600,
           fontSize: "clamp(1.8rem, 4vw, 2.8rem)",
+          lineHeight: 1.15,
           margin: "4px 0 6px",
           color: signed ? (cents >= 0 ? "var(--color-positive)" : "var(--color-negative)") : undefined,
         }}
@@ -726,6 +1151,8 @@ function Delta({
 }) {
   const diff = now - prev;
   let text: string;
+  // Nothing to compare with (e.g. the first year of data): say nothing rather than "▲ $X".
+  if (prev === 0 && !compact) return null;
   if (prev === 0 && now === 0) text = "–";
   else if (prev === 0 || Math.abs(prev) < 100) text = compact ? "new" : `${formatCentsWhole(diff)} vs ${prevWord}`;
   else {
@@ -786,6 +1213,15 @@ function Bar({ pct, color, thin = false }: { pct: number; color: string; thin?: 
     <div style={{ height: thin ? 4 : 7, borderRadius: 99, background: "var(--color-neutral-900)", overflow: "hidden" }}>
       <div style={{ height: "100%", width: `${Math.min(100, Math.max(0, pct * 100))}%`, background: color, borderRadius: 99 }} />
     </div>
+  );
+}
+
+function Legend({ color, text }: { color: string; text: string }) {
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: "var(--text-sm)", color: "var(--content-secondary)" }}>
+      <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: "var(--radius-sm)", background: color }} />
+      {text}
+    </span>
   );
 }
 

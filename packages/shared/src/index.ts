@@ -35,5 +35,6 @@ export * from "./schemas/voice.js";
 export * from "./schemas/meetings.js";
 export * from "./schemas/categorize.js";
 export * from "./schemas/bank.js";
+export * from "./schemas/featureRequests.js";
 export * from "./money.js";
 export * from "./api-client/index.js";

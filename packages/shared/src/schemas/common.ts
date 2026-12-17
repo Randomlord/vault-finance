@@ -27,6 +27,7 @@ export const ErrorCode = z.enum([
   "BANK_UNCONFIGURED",
   "BANK_UNAVAILABLE",
   "UPDATE_UNAVAILABLE",
+  "EMAIL_UNAVAILABLE",
   "INTERNAL",
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;

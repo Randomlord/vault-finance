@@ -1,4 +1,4 @@
-import { appDownloads, RELEASES_PAGE_URL } from "@vault/shared";
+import { appDownloads, RELEASES_PAGE_URL, type FeatureRequestDraft, type FeatureRequestMessage } from "@vault/shared";
 import type { MailMessage } from "./mailer.js";
 
 /**
@@ -204,5 +204,44 @@ export function memberAdded(input: {
       ],
       input.connectUrl ? { label: "Open Vault Finance", url: input.connectUrl } : undefined,
     ),
+  };
+}
+
+export function featureRequest(input: {
+  draft: FeatureRequestDraft;
+  accountName: string;
+  accountEmail: string;
+  appVersion: string;
+  platform: string;
+  transcript: FeatureRequestMessage[];
+}): Body {
+  const { draft } = input;
+  const fields: Array<[string, string]> = [
+    ["Problem", draft.problem],
+    ["What it should do", draft.behavior],
+    ["Where in the app", draft.where],
+    ["Priority", draft.priority],
+    ["Who asked", draft.requester || input.accountName],
+  ];
+  const sentBy = `Sent by ${input.accountName} (${input.accountEmail}) from Vault Finance ${input.appVersion} on ${input.platform}.`;
+  const chat = input.transcript.map((m) => `${m.role === "user" ? "Them" : "AI"}: ${m.content}`);
+  const multiline = (s: string) => escapeHtml(s).replace(/\n/g, "<br>");
+
+  const text = [
+    draft.title,
+    ...fields.map(([k, v]) => `${k}:\n${v || "—"}`),
+    sentBy,
+    ...(chat.length ? [`── Chat ──\n${chat.join("\n\n")}`] : []),
+  ];
+  return {
+    subject: `Vault feature request: ${draft.title}`,
+    text: textFrom(text),
+    html: layout(draft.title, [
+      ...fields.map(([k, v]) => `<strong>${k}</strong><br>${multiline(v || "—")}`),
+      `<span style="color:#6b7280;font-size:13px">${escapeHtml(sentBy)}</span>`,
+      ...(chat.length
+        ? [`<strong>Chat</strong><br><span style="font-size:13px">${chat.map(multiline).join("<br><br>")}</span>`]
+        : []),
+    ]),
   };
 }
