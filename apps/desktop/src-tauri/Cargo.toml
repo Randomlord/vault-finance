@@ -1,6 +1,6 @@
 [package]
 name = "vault-desktop"
-version = "0.2.3"
+version = "0.2.4"
 description = "Vault Finance — self-hosted personal finance"
 authors = ["Vault Finance contributors"]
 edition = "2021"
