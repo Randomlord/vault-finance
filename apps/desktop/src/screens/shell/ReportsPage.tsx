@@ -7,7 +7,7 @@ import {
 } from "@vault/shared";
 import { Button, Card, PieChart, Segmented, Spinner, Tag } from "@vault/ui";
 import { useMemo, useState } from "react";
-import { periodLabel } from "../../lib/reviewPrefs.js";
+import { PERIOD_OPTIONS, recentPeriods } from "../../lib/reviewPrefs.js";
 import { useData } from "../../lib/useData.js";
 import { useApp } from "../../state/store.js";
 import type { Navigate } from "./AppShell.js";
@@ -180,55 +180,42 @@ export function ReportsPage({ onNavigate }: { onNavigate: Navigate }) {
   );
 }
 
-/** Start a weekly / monthly review — windowed or straight into full screen. */
+/** Start a weekly / monthly / yearly review of any recent period — windowed or straight into full screen. */
 function ReviewLauncher() {
   const defaultPeriod = useApp((s) => s.reviewPrefs.defaultPeriod);
   const startFullscreen = useApp((s) => s.reviewPrefs.startFullscreen);
+  const weekStartsOn = useApp((s) => s.reviewPrefs.weekStartsOn);
   const [period, setPeriod] = useState<ReviewPeriod>(defaultPeriod);
-  // Last 24 months, newest first; monthly reviews open on last month by default.
-  const months = useMemo(() => {
-    const now = new Date();
-    return Array.from({ length: 24 }, (_, i) => {
-      const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1))
-        .toISOString()
-        .slice(0, 10);
-      return { start, label: i === 0 ? "This month" : i === 1 ? "Last month" : periodLabel("month", start) };
-    });
-  }, []);
-  const [month, setMonth] = useState(months[1]!.start);
+  const recent = useMemo(() => recentPeriods(period, new Date(), weekStartsOn), [period, weekStartsOn]);
+  // The pick per period, so switching Weekly ↔ Monthly keeps each choice.
+  const [picked, setPicked] = useState<Partial<Record<ReviewPeriod, string>>>({});
+  const start = picked[period] ?? recent.suggested;
   const [presenting, setPresenting] = useState<{ fullscreen: boolean } | null>(null);
+  const title = { week: "Weekly review", month: "Monthly review", year: "Yearly review" }[period];
+  const blurb =
+    period === "year"
+      ? "The whole year, in depth: month by month, budgets, one-time events, net worth, goals, giving and an AI look at next year."
+      : `A slide-by-slide look at the ${period}: budgets by group, what changed, unusual charges, guilt-free money, bills and what to talk about.`;
   return (
-    <Card kicker="Finance review" title={period === "week" ? "Weekly review" : "Monthly review"}>
+    <Card kicker="Finance review" title={title}>
       <p className="card-body">
-        A slide-by-slide look at the {period}: what came in, where it went, budgets, bills and
-        goals. Choose the slides in Settings → Finance reviews.
+        {blurb} Choose the slides in Settings → Finance reviews.
       </p>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-        <Segmented
-          aria-label="Review period"
-          options={[
-            { value: "week", label: "Weekly" },
-            { value: "month", label: "Monthly" },
-          ]}
-          value={period}
-          onChange={setPeriod}
-        />
-        {period === "month" && (
-          <select
-            className="input"
-            aria-label="Month to review"
-            value={month}
-            onChange={(e) => setMonth(e.target.value)}
-            style={{ width: "auto" }}
-          >
-            {months.map((m) => (
-              <option key={m.start} value={m.start}>
-                {m.label}
-                {m.label.endsWith("month") ? ` (${periodLabel("month", m.start)})` : ""}
-              </option>
-            ))}
-          </select>
-        )}
+        <Segmented aria-label="Review period" options={PERIOD_OPTIONS} value={period} onChange={setPeriod} />
+        <select
+          className="input"
+          aria-label={`${period === "week" ? "Week" : period === "month" ? "Month" : "Year"} to review`}
+          value={start}
+          onChange={(e) => setPicked((p) => ({ ...p, [period]: e.target.value }))}
+          style={{ width: "auto", maxWidth: "100%" }}
+        >
+          {recent.options.map((o) => (
+            <option key={o.start} value={o.start}>
+              {o.label}
+            </option>
+          ))}
+        </select>
         <div style={{ flex: 1 }} />
         <Button variant="secondary" icon="expand" onClick={() => setPresenting({ fullscreen: true })}>
           Full screen
@@ -240,7 +227,7 @@ function ReviewLauncher() {
       {presenting && (
         <ReviewPresenter
           initialPeriod={period}
-          initialStart={period === "month" ? month : undefined}
+          initialStart={start}
           fullscreen={presenting.fullscreen}
           onClose={() => setPresenting(null)}
         />
