@@ -1946,7 +1946,7 @@ button.list-row:active, .list-row[role="button"]:active {
     padding-bottom: var(--space-6);
     scroll-padding-top: 0;
   }
-  .ai-bubble { bottom: calc(var(--tabbar-h) + var(--tabbar-safe) + var(--space-3)); }
+  .ai-bubble { bottom: calc(var(--tabbar-h) + var(--tabbar-safe) + var(--space-3) + var(--meeting-bar-h, 0px)); }
 
   /* The assistant is a chat screen, not a scrolling page: the conversation
      scrolls inside it and the composer stays put at the bottom. */
@@ -2378,11 +2378,17 @@ button.list-row:active, .list-row[role="button"]:active {
   background: color-mix(in srgb, var(--speaker, var(--content-secondary)) 16%, transparent);
 }
 .meeting-speaker-chip:disabled { opacity: 0.5; cursor: default; }
+/* Wide screens: the page makes room for the open panel instead of hiding under it. */
+@media (min-width: 1101px) {
+  body:has(.meeting-panel) .app-scroll { padding-right: calc(min(360px, 100vw) + var(--space-4) * 2); }
+}
 /* The meetings page shows the same transcript in its body. */
 .meeting-live .meeting-live-log { max-height: 50vh; }
 @media (max-width: 900px) {
   .meeting-panel, .meeting-panel-tab { right: var(--space-3); left: var(--space-3); top: auto; bottom: calc(var(--tabbar-h) + var(--tabbar-safe) + var(--space-3)); }
   .meeting-panel { width: auto; max-height: 55dvh; }
+  /* Floating buttons (Ask AI, voice) sit above the collapsed meeting bar. */
+  body:has(.meeting-panel-tab) { --meeting-bar-h: calc(48px + var(--space-3)); }
   .meeting-panel-tab { justify-content: space-between; }
   /* Up/down here, not sideways: the sheet slides up from the tab bar. */
   .meeting-panel-collapse svg { transform: rotate(90deg); }
