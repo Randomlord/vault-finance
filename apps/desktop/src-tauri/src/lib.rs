@@ -73,6 +73,10 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 full_bleed_webview(&window);
             }
+            #[cfg(target_os = "linux")]
+            if let Some(window) = app.get_webview_window("main") {
+                enable_media_stream(&window);
+            }
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -105,5 +109,19 @@ fn full_bleed_webview(window: &tauri::WebviewWindow) {
     });
     if let Err(e) = result {
         eprintln!("couldn't make the web view full screen: {e}");
+    }
+}
+
+/// Linux: WebKitGTK ships with getUserMedia off; the voice assistant needs the microphone.
+#[cfg(target_os = "linux")]
+fn enable_media_stream(window: &tauri::WebviewWindow) {
+    let result = window.with_webview(|webview| {
+        use webkit2gtk::{SettingsExt, WebViewExt};
+        if let Some(settings) = webview.inner().settings() {
+            settings.set_enable_media_stream(true);
+        }
+    });
+    if let Err(e) = result {
+        eprintln!("couldn't turn on the microphone for voice: {e}");
     }
 }

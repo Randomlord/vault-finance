@@ -51,6 +51,7 @@ import { StatusList } from "../StatusList.js";
 import { ApproveDialog, describeRequest } from "./DeviceApprovalPrompt.js";
 import { TailscaleControl } from "../TailscaleControl.js";
 import { startTour } from "./GuidedTour.js";
+import { VoiceSettings } from "../../voice/VoiceSettings.js";
 
 type SettingsTab = "general" | "money" | "ai" | "security" | "connection" | "members" | "admin";
 
@@ -116,6 +117,7 @@ export function SettingsPage({ initialTab }: { initialTab?: string } = {}) {
         <>
           <AiSection />
           <AiMemorySection />
+          <VoiceSettings />
         </>
       )}
       {tab === "security" && (

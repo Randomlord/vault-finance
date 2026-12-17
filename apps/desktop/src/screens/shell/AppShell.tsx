@@ -8,6 +8,7 @@ import { useChat } from "../../state/chat.js";
 import { useApp } from "../../state/store.js";
 import { AccountsPage } from "./AccountsPage.js";
 import { AssistantBubble } from "./AssistantBubble.js";
+import { VoiceFab } from "../../voice/VoiceFab.js";
 import { GuidedTour } from "./GuidedTour.js";
 import { AssistantPage } from "./AssistantPage.js";
 import { BillsPage } from "./BillsPage.js";
@@ -215,6 +216,7 @@ export function AppShell() {
         ) : (
           <AssistantBubble phone={narrow} onOpenPage={() => navigate("assistant")} />
         ))}
+      {aiVisible && page !== "assistant" && <VoiceFab />}
       <GuidedTour onNavigate={navigate} />
       <CommandPalette
         open={paletteOpen}
