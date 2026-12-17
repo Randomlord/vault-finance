@@ -3,8 +3,12 @@ import { VOICE_AUDIO_TYPES } from "./voice.js";
 
 /**
  * Finance meetings: the app records the household talking about money, sends
- * ~30 s clips to the server as they finish (transcribed, then thrown away),
+ * ~10 s clips to the server as they finish (transcribed, then thrown away),
  * and afterwards the AI writes the notes. Audio is never stored.
+ *
+ * Speech-to-text can't tell voices apart, so whoever is talking can be marked
+ * in the app: a clip sent with a speaker starts a "[Name] " paragraph in the
+ * transcript when the speaker changes.
  */
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -60,6 +64,8 @@ export const Meeting = z.object({
   actionItems: z.array(MeetingActionItem),
   summaryError: z.string().nullable(),
   createdByName: z.string().nullable(),
+  /** Household members' first names, for marking who is talking. */
+  people: z.array(z.string()),
 });
 export type Meeting = z.infer<typeof Meeting>;
 
@@ -94,6 +100,8 @@ export const MeetingChunkRequest = z.object({
   seq: z.number().int().nonnegative(),
   audioBase64: z.string().min(1),
   mimeType: z.enum(VOICE_AUDIO_TYPES),
+  /** First name of who was talking, when someone marked it. */
+  speaker: z.string().trim().min(1).max(60).optional(),
 });
 export type MeetingChunkRequest = z.infer<typeof MeetingChunkRequest>;
 
@@ -104,3 +112,41 @@ export const FinishMeetingRequest = z.object({
   durationSeconds: z.number().int().nonnegative().max(24 * 3600),
 });
 export type FinishMeetingRequest = z.infer<typeof FinishMeetingRequest>;
+
+const LABEL = /^\[([^\]\n]{1,60})\] /;
+
+export interface TranscriptParagraph {
+  speaker: string | null;
+  text: string;
+}
+
+/** The transcript as paragraphs, each with who was talking when it was marked. */
+export function transcriptParagraphs(transcript: string): TranscriptParagraph[] {
+  return transcript
+    .split(/\n{2,}/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => {
+      const m = LABEL.exec(p);
+      return m ? { speaker: m[1]!, text: p.slice(m[0].length) } : { speaker: null, text: p };
+    });
+}
+
+/** Adds one clip's text: a new labelled paragraph when the speaker changes, else onto the last one. */
+export function appendClip(transcript: string, text: string, speaker?: string | null): string {
+  const t = text.trim();
+  if (!t) return transcript;
+  const last = transcriptParagraphs(transcript).at(-1);
+  const who = speaker ?? null;
+  if (!transcript) return who ? `[${who}] ${t}` : t;
+  if (who && last?.speaker !== who) return `${transcript}\n\n[${who}] ${t}`;
+  if (!who && last?.speaker) return `${transcript}\n\n${t}`;
+  return `${transcript} ${t}`;
+}
+
+/** The words only, without speaker labels (what speech-to-text gets as context). */
+export function transcriptWords(transcript: string): string {
+  return transcriptParagraphs(transcript)
+    .map((p) => p.text)
+    .join(" ");
+}

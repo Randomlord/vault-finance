@@ -6,6 +6,7 @@ import { useData } from "../../lib/useData.js";
 import { formatDuration, useMeetingRecorder } from "../../state/meetingRecorder.js";
 import { useApp } from "../../state/store.js";
 import { ActionItemList, LastMeetingItems, RecordingStatus } from "./MeetingRecordControl.js";
+import { LiveTranscript, SpeakerPicker } from "./MeetingTranscriptPanel.js";
 
 function when(iso: string): string {
   return new Date(iso).toLocaleString(undefined, {
@@ -115,33 +116,14 @@ function MeetingTag({ meeting }: { meeting: MeetingListItem }) {
   return null;
 }
 
-/** The meeting being recorded: controls, last time's open items, and the transcript so far. */
+/** The meeting being recorded: controls, last time's open items, who's talking, and the transcript so far. */
 function LiveMeeting() {
-  const { phase, transcript, pendingClips, skippedClips } = useMeetingRecorder();
-  const end = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: "nearest" });
-  }, [transcript]);
-
   return (
     <Panel title="Meeting in progress" actions={<RecordingStatus size="md" />}>
       <div className="meeting-live">
         <LastMeetingItems />
-        <div className="meeting-transcript live" aria-live="polite">
-          {transcript || (
-            <span className="meeting-muted">
-              {phase === "finishing" ? "Saving…" : "Listening… the transcript appears here every 30 seconds or so."}
-            </span>
-          )}
-          <div ref={end} />
-        </div>
-        {(pendingClips > 1 || skippedClips > 0) && (
-          <div className="meeting-muted">
-            {pendingClips > 1 && `${pendingClips} clips waiting for the AI server. `}
-            {skippedClips > 0 &&
-              `${skippedClips} clip${skippedClips === 1 ? "" : "s"} couldn’t be transcribed and ${skippedClips === 1 ? "was" : "were"} skipped.`}
-          </div>
-        )}
+        <SpeakerPicker />
+        <LiveTranscript />
       </div>
     </Panel>
   );

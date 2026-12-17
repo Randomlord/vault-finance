@@ -4,6 +4,8 @@ import {
   UpdateMeetingActionItemRequest,
   UpdateMeetingRequest,
   VOICE_MAX_AUDIO_BYTES,
+  appendClip,
+  transcriptWords,
   type Meeting as ApiMeeting,
   type MeetingActionItem as ApiActionItem,
   type MeetingChunkResponse,
@@ -36,8 +38,9 @@ const itemToApi = (r: ItemRow): ApiActionItem => ({
 
 /** The text heard just before the next clip, cut at a word boundary. */
 export function transcriptTail(transcript: string, names: string[]): string {
-  let tail = transcript.slice(-PROMPT_TAIL);
-  if (tail.length < transcript.length) tail = tail.slice(tail.indexOf(" ") + 1);
+  const words = transcriptWords(transcript);
+  let tail = words.slice(-PROMPT_TAIL);
+  if (tail.length < words.length) tail = tail.slice(tail.indexOf(" ") + 1);
   return [names.join(", "), tail].filter(Boolean).join(". ");
 }
 
@@ -79,6 +82,7 @@ export default async function meetingRoutes(app: FastifyInstance, opts: { config
       actionItems: items.map(itemToApi),
       summaryError: row.summaryError,
       createdByName: creator?.displayName ?? null,
+      people: await memberNames(),
     };
   }
 
@@ -214,19 +218,27 @@ export default async function meetingRoutes(app: FastifyInstance, opts: { config
         transcriptTail(row.transcript, await memberNames()),
       );
       // The audio goes no further than this request: only its text is kept.
-      // Append in SQL, guarded on the clip number, so a racing retry can't add it twice.
-      const [updated] = await app.db
-        .update(meetings)
-        .set({
-          transcript: text
-            ? sql`case when ${meetings.transcript} = '' then ${text} else ${meetings.transcript} || ' ' || ${text} end`
-            : meetings.transcript,
-          lastChunkSeq: body.seq,
-          updatedAt: new Date(),
-        })
-        .where(and(eq(meetings.id, row.id), lt(meetings.lastChunkSeq, body.seq), eq(meetings.status, "recording")))
-        .returning({ transcript: meetings.transcript });
-      return { transcript: updated?.transcript ?? (await load(row.id)).transcript };
+      // Guarded on the clip number and on the transcript it was built from: a racing
+      // retry can't add it twice, and a clip that lands in between isn't overwritten.
+      let current = row;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const [updated] = await app.db
+          .update(meetings)
+          .set({ transcript: appendClip(current.transcript, text, body.speaker), lastChunkSeq: body.seq, updatedAt: new Date() })
+          .where(
+            and(
+              eq(meetings.id, row.id),
+              lt(meetings.lastChunkSeq, body.seq),
+              eq(meetings.status, "recording"),
+              eq(meetings.transcript, current.transcript),
+            ),
+          )
+          .returning({ transcript: meetings.transcript });
+        if (updated) return updated;
+        current = await load(row.id);
+        if (current.lastChunkSeq >= body.seq || current.status !== "recording") break;
+      }
+      return { transcript: current.transcript };
     },
   );
 

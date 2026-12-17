@@ -3,8 +3,12 @@ import { create } from "zustand";
 import { keepUnlocked } from "../lib/autoLock.js";
 import { ClipQueue } from "../lib/clipQueue.js";
 
-/** Length of each clip sent for transcription while a meeting records. */
-export const CLIP_MS = 30_000;
+/**
+ * Length of each clip sent for transcription while a meeting records: short
+ * enough that the transcript follows the conversation, long enough for
+ * Whisper to have whole sentences (the server passes it the words before).
+ */
+export const CLIP_MS = 10_000;
 
 export type RecorderPhase = "idle" | "starting" | "recording" | "paused" | "finishing";
 
@@ -12,6 +16,10 @@ interface RecorderState {
   phase: RecorderPhase;
   meetingId: string | null;
   transcript: string;
+  /** Household first names, for marking who is talking. */
+  people: string[];
+  /** Who is talking now, as marked in the app; null when nobody is marked. */
+  speaker: string | null;
   /** Seconds actually recorded (pauses don't count). */
   elapsed: number;
   pendingClips: number;
@@ -21,6 +29,8 @@ interface RecorderState {
   start(client: ApiClient): Promise<string | null>;
   pause(): void;
   resume(): void;
+  /** Mark who is talking from now on (null: nobody in particular). */
+  setSpeaker(speaker: string | null): void;
   /** Stop listening, send what's left, and have the server write the notes. Resolves to the meeting id. */
   stop(): Promise<string | null>;
 }
@@ -39,7 +49,12 @@ let clipTimer: number | undefined;
 let tickTimer: number | undefined;
 let recordedMs = 0;
 let runningSince = 0;
-let queue: ClipQueue<Blob> | null = null;
+let queue: ClipQueue<Clip> | null = null;
+
+interface Clip {
+  blob: Blob;
+  speaker: string | null;
+}
 let releaseLock: (() => void) | null = null;
 let api: ApiClient | null = null;
 
@@ -75,12 +90,14 @@ function startClip() {
   const mimeType = pickMimeType();
   const rec = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
   const parts: Blob[] = [];
+  // Who was marked when this clip began; changing the mark ends the clip (setSpeaker).
+  const speaker = useMeetingRecorder.getState().speaker;
   rec.ondataavailable = (e) => {
     if (e.data.size > 0) parts.push(e.data);
   };
   rec.onstop = () => {
     const blob = new Blob(parts, { type: rec.mimeType || mimeType || "audio/webm" });
-    if (blob.size > 0) queue?.push(blob);
+    if (blob.size > 0) queue?.push({ blob, speaker });
   };
   rec.start();
   recorder = rec;
@@ -131,6 +148,8 @@ export const useMeetingRecorder = create<RecorderState>((set, get) => ({
   phase: "idle",
   meetingId: null,
   transcript: "",
+  people: [],
+  speaker: null,
   elapsed: 0,
   pendingClips: 0,
   skippedClips: 0,
@@ -138,7 +157,7 @@ export const useMeetingRecorder = create<RecorderState>((set, get) => ({
 
   async start(client) {
     if (get().phase !== "idle") return get().meetingId;
-    set({ phase: "starting", error: null, transcript: "", elapsed: 0, pendingClips: 0, skippedClips: 0 });
+    set({ phase: "starting", error: null, transcript: "", speaker: null, elapsed: 0, pendingClips: 0, skippedClips: 0 });
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
       set({ phase: "idle", error: "This device can't record audio in the app." });
       return null;
@@ -151,19 +170,22 @@ export const useMeetingRecorder = create<RecorderState>((set, get) => ({
     }
     let meetingId: string;
     try {
-      meetingId = (await client.startMeeting()).id;
+      const meeting = await client.startMeeting();
+      meetingId = meeting.id;
+      set({ people: meeting.people });
     } catch (err) {
       releaseMic();
       set({ phase: "idle", error: err instanceof Error ? err.message : "Couldn't start the meeting." });
       return null;
     }
     api = client;
-    queue = new ClipQueue<Blob>(
-      async (seq, blob) => {
+    queue = new ClipQueue<Clip>(
+      async (seq, { blob, speaker }) => {
         const res = await client.sendMeetingChunk(meetingId, {
           seq,
           mimeType: baseType(blob.type),
           audioBase64: await toBase64(blob),
+          ...(speaker ? { speaker } : {}),
         });
         set({ transcript: res.transcript });
       },
@@ -193,6 +215,17 @@ export const useMeetingRecorder = create<RecorderState>((set, get) => ({
     runningSince = Date.now();
     set({ phase: "recording" });
     startClip();
+  },
+
+  setSpeaker(speaker) {
+    if (speaker === get().speaker) return;
+    set({ speaker });
+    // Start a new clip so what was said so far keeps the old label.
+    if (get().phase === "recording" && recorder) {
+      void endClip().then(() => {
+        if (get().phase === "recording" && !recorder) startClip();
+      });
+    }
   },
 
   async stop() {

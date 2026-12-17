@@ -1946,7 +1946,7 @@ button.list-row:active, .list-row[role="button"]:active {
     padding-bottom: var(--space-6);
     scroll-padding-top: 0;
   }
-  .ai-bubble { bottom: calc(var(--tabbar-h) + var(--tabbar-safe) + var(--space-3)); }
+  .ai-bubble { bottom: calc(var(--tabbar-h) + var(--tabbar-safe) + var(--space-3) + var(--meeting-bar-h, 0px)); }
 
   /* The assistant is a chat screen, not a scrolling page: the conversation
      scrolls inside it and the composer stays put at the bottom. */
@@ -2332,11 +2332,65 @@ button.list-row:active, .list-row[role="button"]:active {
   padding: var(--space-3) var(--space-4); border-radius: var(--radius-lg);
   background: var(--color-surface); border: 1px solid var(--color-divider); box-shadow: var(--shadow-lg);
 }
-.meeting-pill {
-  position: fixed; z-index: var(--z-sticky); left: 50%; transform: translateX(-50%);
-  bottom: calc(var(--tabbar-safe, 0px) + var(--space-4));
-  display: flex; align-items: center; gap: var(--space-1);
-  padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4); border-radius: var(--radius-pill);
+@media (prefers-reduced-motion: reduce) { .meeting-rec-dot.live { animation: none; } }
+
+/* ── Live meeting transcript: side panel (desktop), sheet above the tab bar (phone) ──
+   Over the review presenter (z-index 1000) too, since that's where meetings happen. */
+.meeting-panel, .meeting-panel-tab { position: fixed; z-index: 1001; right: var(--space-4); }
+.meeting-panel {
+  top: calc(var(--safe-top, 0px) + 72px); bottom: var(--space-4); width: min(360px, calc(100vw - 2 * var(--space-4)));
+  display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3) var(--space-4) var(--space-4);
+  border-radius: var(--radius-lg); background: var(--color-surface); border: 1px solid var(--color-divider); box-shadow: var(--shadow-lg);
+}
+.meeting-panel-head { display: flex; align-items: center; gap: var(--space-1); }
+.meeting-panel-tab {
+  top: calc(var(--safe-top, 0px) + 72px); display: flex; align-items: center; gap: var(--space-1);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); border-radius: var(--radius-pill);
   background: var(--color-surface); border: 1px solid var(--color-divider); box-shadow: var(--shadow-lg);
 }
-@media (prefers-reduced-motion: reduce) { .meeting-rec-dot.live { animation: none; } }
+.meeting-panel-collapse {
+  display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 50%;
+  background: transparent; color: var(--content-secondary); cursor: pointer;
+}
+.meeting-panel-collapse:hover { background: var(--surface-sunken); color: var(--content-primary); }
+.meeting-live-log {
+  flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3);
+  padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-sunken);
+  font-size: var(--text-sm); line-height: var(--leading-base);
+}
+.meeting-live-log p { margin: 0; }
+.meeting-turn { color: var(--content-primary); border-left: 3px solid var(--color-divider); padding-left: var(--space-3); }
+.meeting-turn-who { display: block; font-size: var(--text-xs); font-weight: 700; margin-bottom: 2px; color: var(--speaker, var(--content-secondary)); }
+.meeting-turn[data-tone], .meeting-speaker-chip[data-tone] { --speaker: var(--color-info); }
+.meeting-turn[data-tone="1"], .meeting-speaker-chip[data-tone="1"] { --speaker: var(--color-positive); }
+.meeting-turn[data-tone="2"], .meeting-speaker-chip[data-tone="2"] { --speaker: var(--color-warning); }
+.meeting-turn[data-tone="3"], .meeting-speaker-chip[data-tone="3"] { --speaker: var(--color-accent-2-500); }
+.meeting-turn[data-tone] { border-left-color: var(--speaker); }
+.meeting-writing { font-style: italic; }
+.meeting-speakers { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.meeting-speakers-label { font-size: var(--text-xs); color: var(--content-tertiary); margin-right: var(--space-1); }
+.meeting-speaker-chip {
+  border: 1px solid var(--color-divider); border-radius: var(--radius-pill); padding: 4px 12px;
+  background: transparent; color: var(--content-secondary); font-size: var(--text-sm); font-weight: 600; cursor: pointer;
+}
+.meeting-speaker-chip[aria-checked="true"] {
+  color: var(--content-primary); border-color: var(--speaker, var(--content-secondary));
+  background: color-mix(in srgb, var(--speaker, var(--content-secondary)) 16%, transparent);
+}
+.meeting-speaker-chip:disabled { opacity: 0.5; cursor: default; }
+/* Wide screens: the page makes room for the open panel instead of hiding under it. */
+@media (min-width: 1101px) {
+  body:has(.meeting-panel) .app-scroll { padding-right: calc(min(360px, 100vw) + var(--space-4) * 2); }
+}
+/* The meetings page shows the same transcript in its body. */
+.meeting-live .meeting-live-log { max-height: 50vh; }
+@media (max-width: 900px) {
+  .meeting-panel, .meeting-panel-tab { right: var(--space-3); left: var(--space-3); top: auto; bottom: calc(var(--tabbar-h) + var(--tabbar-safe) + var(--space-3)); }
+  .meeting-panel { width: auto; max-height: 55dvh; }
+  /* Floating buttons (Ask AI, voice) sit above the collapsed meeting bar. */
+  body:has(.meeting-panel-tab) { --meeting-bar-h: calc(48px + var(--space-3)); }
+  .meeting-panel-tab { justify-content: space-between; }
+  /* Up/down here, not sideways: the sheet slides up from the tab bar. */
+  .meeting-panel-collapse svg { transform: rotate(90deg); }
+  :root[data-keyboard="open"] .meeting-panel, :root[data-keyboard="open"] .meeting-panel-tab { display: none; }
+}

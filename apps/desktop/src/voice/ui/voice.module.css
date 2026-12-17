@@ -669,7 +669,7 @@ body:has(.fullScreen) [role='region'][aria-label='Notifications'] {
 @media (max-width: 900px) {
   .fab {
     right: var(--space-4);
-    bottom: calc(var(--tabbar-h) + var(--tabbar-safe) + var(--space-3) + 52px + var(--space-3));
+    bottom: calc(var(--tabbar-h) + var(--tabbar-safe) + var(--space-3) + 52px + var(--space-3) + var(--meeting-bar-h, 0px));
   }
 }
 
@@ -695,7 +695,7 @@ body:has(.fullScreen) [role='region'][aria-label='Notifications'] {
 @media (max-width: 900px) {
   .fabNote {
     right: calc(var(--space-4) + 64px);
-    bottom: calc(var(--tabbar-h) + var(--tabbar-safe) + var(--space-3) + 52px + var(--space-3) + 12px);
+    bottom: calc(var(--tabbar-h) + var(--tabbar-safe) + var(--space-3) + 52px + var(--space-3) + 12px + var(--meeting-bar-h, 0px));
   }
 }
 

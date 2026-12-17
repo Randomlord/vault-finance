@@ -1,3 +1,4 @@
+import { ApiRequestError } from "@vault/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { installFakeMic } from "./fake-mic.js";
 import { micFailure } from "./mic.js";
@@ -130,6 +131,16 @@ describe("voice session", () => {
     expect(s.state().problem?.title).toBe("Can’t reach Whisper");
     s.state().problem?.retry?.();
     await vi.waitFor(() => expect(s.ask).toHaveBeenCalledWith("Try again", true));
+  });
+
+  it("says when the server is too old for voice", async () => {
+    mic = installFakeMic();
+    const s = setup([new ApiRequestError("NOT_FOUND", 404, "Route not found")]);
+    await s.voice.listen();
+    await wait(600);
+    await s.voice.finish();
+    expect(s.state().problem?.title).toBe("Your Vault server needs an update");
+    expect(s.state().problem?.retry).toBeUndefined();
   });
 
   it("says when the assistant fails and offers to ask again", async () => {

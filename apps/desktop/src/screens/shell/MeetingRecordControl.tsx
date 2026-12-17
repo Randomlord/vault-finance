@@ -137,17 +137,3 @@ export function MeetingRecordControl() {
     </div>
   );
 }
-
-/** Keeps a recording meeting in sight on every other page, so nobody forgets the mic is on. */
-export function RecordingPill({ onOpen }: { onOpen: () => void }) {
-  const phase = useMeetingRecorder((s) => s.phase);
-  if (phase === "idle" || phase === "starting") return null;
-  return (
-    <div className="meeting-pill">
-      <RecordingStatus />
-      <Button variant="ghost" size="sm" onClick={onOpen}>
-        Open
-      </Button>
-    </div>
-  );
-}
