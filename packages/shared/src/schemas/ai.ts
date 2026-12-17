@@ -66,6 +66,8 @@ export const AI_FEATURE_QUALITY = {
   reports: "high",
   // The user's AI level overrides this per message; Medium is the default.
   chat: "normal",
+  // Meeting notes are read later and worth a careful model.
+  meetings: "high",
 } as const satisfies Record<string, AiQuality>;
 
 /**
@@ -100,6 +102,7 @@ export const AI_FEATURE_PRIORITY = {
   categorize: "background",
   reports: "normal",
   chat: "interactive",
+  meetings: "normal",
 } as const satisfies Record<keyof typeof AI_FEATURE_QUALITY, AiPriority>;
 export type AiFeature = keyof typeof AI_FEATURE_QUALITY;
 
