@@ -138,6 +138,21 @@ import {
   type ReviewPeriod,
 } from "../schemas/reports.js";
 import {
+  SpeakResponse,
+  TranscribeResponse,
+  type SpeakRequest,
+  type TranscribeRequest,
+} from "../schemas/voice.js";
+import {
+  Meeting,
+  MeetingActionItem,
+  MeetingChunkResponse,
+  MeetingListResponse,
+  OpenMeetingItemsResponse,
+  type FinishMeetingRequest,
+  type MeetingChunkRequest,
+} from "../schemas/meetings.js";
+import {
   FeatureRequestChatResponse,
   SendFeatureRequestResponse,
   type FeatureRequestChatRequest,
@@ -379,6 +394,46 @@ export class ApiClient {
   /** Signed-in health checks: AI provider, bank sync, server update. */
   statusDetails() {
     return this.request(StatusDetailsResponse, "GET", "/status/details");
+  }
+
+  // ── Voice (the AI server's speech-to-text and text-to-speech) ──
+  transcribe(body: TranscribeRequest) {
+    return this.request(TranscribeResponse, "POST", "/voice/transcribe", body);
+  }
+  speak(body: SpeakRequest) {
+    return this.request(SpeakResponse, "POST", "/voice/speak", body);
+  }
+
+  // ── Meetings (recorded finance meetings with AI notes) ──
+  meetings() {
+    return this.request(MeetingListResponse, "GET", "/meetings");
+  }
+  meeting(id: string) {
+    return this.request(Meeting, "GET", `/meetings/${id}`);
+  }
+  openMeetingItems() {
+    return this.request(OpenMeetingItemsResponse, "GET", "/meetings/open-items");
+  }
+  startMeeting() {
+    return this.request(Meeting, "POST", "/meetings", {});
+  }
+  sendMeetingChunk(id: string, body: MeetingChunkRequest) {
+    return this.request(MeetingChunkResponse, "POST", `/meetings/${id}/chunks`, body);
+  }
+  finishMeeting(id: string, body: FinishMeetingRequest) {
+    return this.request(Meeting, "POST", `/meetings/${id}/finish`, body);
+  }
+  regenerateMeetingNotes(id: string) {
+    return this.request(Meeting, "POST", `/meetings/${id}/summarize`, {});
+  }
+  renameMeeting(id: string, title: string) {
+    return this.request(Meeting, "PATCH", `/meetings/${id}`, { title });
+  }
+  setMeetingActionDone(meetingId: string, itemId: string, done: boolean) {
+    return this.request(MeetingActionItem, "PATCH", `/meetings/${meetingId}/action-items/${itemId}`, { done });
+  }
+  deleteMeeting(id: string) {
+    return this.request(z.undefined(), "DELETE", `/meetings/${id}`);
   }
 
   // ── Household ──

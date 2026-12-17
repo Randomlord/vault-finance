@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- macOS: needed before the webview may use the microphone (voice assistant, Meetings). -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Vault Finance listens while you talk to the voice assistant or record a finance meeting, so your own server can transcribe it.</string>
+</dict>
+</plist>

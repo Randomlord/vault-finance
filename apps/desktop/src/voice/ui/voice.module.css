@@ -1,0 +1,711 @@
+/*
+ * The voice screen is near-black in both themes. Its blue and silver (and
+ * their glows) are Life Hub's voice screen, ported as is: an exception to the
+ * accent and no-glow rules for this screen only, so they stay scoped here.
+ */
+.voice {
+  --v-bg: #07090e;
+  --v-text: #e6ecf3;
+  --v-dim: #a3adba;
+  --v-fill: rgb(255 255 255 / 8%);
+  --v-line: rgb(255 255 255 / 12%);
+  --v-user-point: #8fc0ff;
+  --v-user-glow: #4c8dff;
+  --v-pewter-point: #e6ecf3;
+  --v-pewter-glow: #aeb8c4;
+  --v-record: #ff5c5c;
+  --v-end: #c9353d;
+
+  position: fixed;
+  z-index: var(--z-modal);
+  color: var(--v-text);
+  color-scheme: dark;
+}
+
+.voice:focus {
+  outline: none;
+}
+
+.fullScreen {
+  inset: 0;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: var(--v-bg);
+}
+
+.corner {
+  right: calc(var(--space-6) + env(safe-area-inset-right));
+  bottom: calc(var(--space-6) + env(safe-area-inset-bottom));
+  width: min(400px, calc(100vw - 2 * var(--space-6)));
+}
+
+.voice p,
+.voice h2 {
+  margin: 0;
+}
+
+.voice button:focus-visible,
+.log:focus-visible {
+  outline: 2px solid var(--v-user-point);
+  outline-offset: 2px;
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Vault has no button reset (Life Hub does): start from bare buttons, zero specificity. */
+:where(.voice) button {
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+}
+
+/* ---------- Phone ---------- */
+
+.phone {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+}
+
+.pane {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: calc(env(safe-area-inset-top) + 12px) max(20px, env(safe-area-inset-right))
+    calc(env(safe-area-inset-bottom) + 12px) max(20px, env(safe-area-inset-left));
+}
+
+.pane[inert] {
+  pointer-events: none;
+}
+
+.top {
+  display: flex;
+  justify-content: center;
+  padding-block: 12px;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 1px solid var(--v-line);
+  border-radius: 999px;
+  background: var(--v-fill);
+  font-size: 13px;
+}
+
+.chipDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--v-pewter-point);
+}
+
+
+.middle {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  container-type: size;
+}
+
+.orb {
+  position: relative;
+  aspect-ratio: 1;
+}
+
+.bigOrb {
+  width: min(100cqw, 100cqh, 460px);
+  /* The cloud may spill into the side padding; the sphere stays inside it. */
+  scale: 1.08;
+}
+
+.orbHost,
+.glows,
+.glows span {
+  position: absolute;
+  inset: 0;
+}
+
+.glows span {
+  inset: -12%;
+  opacity: 0;
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--glow) var(--strength), transparent),
+    color-mix(in srgb, var(--glow) calc(var(--strength) / 3), transparent) 55%,
+    transparent
+  );
+  transition: opacity var(--v-fade, 700ms) ease;
+}
+
+.glows [data-tone='user'] {
+  --glow: var(--v-user-glow);
+  --strength: 38%;
+}
+
+.glows [data-tone='pewter'] {
+  --glow: var(--v-pewter-glow);
+  --strength: 11%;
+}
+
+
+.glows span[data-on] {
+  opacity: 1;
+}
+
+.glows[data-dim] span[data-on] {
+  opacity: 0.55;
+}
+
+.words {
+  width: 100%;
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-align: center;
+}
+
+.recording {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--v-user-point);
+  font-variant-numeric: tabular-nums;
+}
+
+.recDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--v-record);
+  animation: blink 1.6s ease-in-out infinite;
+}
+
+.state {
+  font-size: 24px;
+  font-weight: 600;
+  transition: color 500ms ease;
+}
+
+.state[data-tone='user'],
+.panelState[data-tone='user'] {
+  color: var(--v-user-point);
+}
+
+
+/* Bottom-aligned, so the newest words stay on screen. */
+.caption {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  max-height: 4.5em;
+  max-width: 34ch;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--v-dim);
+}
+
+.controls {
+  display: flex;
+  gap: 40px;
+  padding-block: 12px;
+}
+
+.round {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--v-fill);
+  color: var(--v-text);
+  cursor: pointer;
+  transition: scale 120ms ease;
+}
+
+.round:active {
+  scale: 0.95;
+}
+
+.end {
+  background: var(--v-end);
+  color: #fff;
+}
+
+.swipe,
+.grab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  padding-inline: 24px;
+  font-size: 12px;
+  color: var(--v-dim);
+  cursor: pointer;
+}
+
+.grab span {
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: rgb(255 255 255 / 28%);
+}
+
+.log {
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 8px;
+}
+
+.log[data-scrolls='true'] {
+  touch-action: pan-y;
+}
+
+/* Short conversations sit at the bottom; long ones scroll. */
+.turns {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 16px;
+  min-height: 100%;
+  padding-block: 8px;
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.turn {
+  align-self: flex-start;
+  max-width: 92%;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.turn[data-role='user'] {
+  align-self: flex-end;
+  max-width: 82%;
+  padding: 10px 16px;
+  border-radius: 20px 20px 6px;
+  background: var(--v-fill);
+}
+
+.turn[data-pending] {
+  background: color-mix(in srgb, var(--v-user-glow) 22%, transparent);
+}
+
+.empty {
+  align-self: center;
+  color: var(--v-dim);
+}
+
+.foot {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+}
+
+.status {
+  min-height: 1.5em;
+  font-size: 13px;
+  color: var(--v-dim);
+}
+
+.wave {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 32px;
+}
+
+.wave span {
+  width: 3px;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--v-pewter-point);
+  transform: scaleY(0.1);
+}
+
+.wave[data-tone='user'] span {
+  background: var(--v-user-point);
+}
+
+
+.problem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--v-record) 55%, transparent);
+  border-radius: 14px;
+  background: #1d1116;
+  text-align: center;
+  user-select: text;
+}
+
+.problemTitle {
+  font-weight: 600;
+}
+
+.problemDetail {
+  font-size: 14px;
+  line-height: 1.45;
+  color: #c6ced8;
+}
+
+.retry {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding-inline: 20px;
+  border-radius: 10px;
+  background: var(--v-text);
+  color: var(--v-bg);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+/* Phone toasts sit at the bottom, over mute and end: move them up meanwhile. */
+body:has(.fullScreen) [role='region'][aria-label='Notifications'] {
+  top: calc(env(safe-area-inset-top) + 68px);
+  bottom: auto;
+}
+
+/* ---------- Edge glow ---------- */
+
+.edge {
+  --corner: max(28px, calc(env(safe-area-inset-bottom) * 1.5));
+
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  /* Fades up the sides, leaving a U. */
+  mask-image: linear-gradient(to top, #000 22%, transparent 52%);
+}
+
+.edgeLayer {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 600ms ease;
+}
+
+.edgeLayer[data-on] {
+  opacity: 1;
+}
+
+.edgeLayer span {
+  position: absolute;
+  inset: 0;
+  border-radius: 0 0 var(--corner) var(--corner);
+}
+
+.edgeLayer[data-on] span {
+  animation: swell 2.6s ease-in-out infinite;
+}
+
+.edgeLayer[data-tone='user'] {
+  --line: var(--v-user-point);
+  --halo: var(--v-user-glow);
+}
+
+.edgeLayer[data-tone='pewter'] {
+  --line: var(--v-pewter-point);
+  --halo: var(--v-pewter-glow);
+}
+
+
+.edgeLayer[data-glow='soft'] span {
+  box-shadow:
+    inset 0 0 18px 3px color-mix(in srgb, var(--halo) 85%, transparent),
+    inset 0 0 56px 10px color-mix(in srgb, var(--halo) 48%, transparent);
+}
+
+.edgeLayer[data-glow='crisp'] span {
+  border: 2px solid var(--line);
+  box-shadow:
+    inset 0 0 7px 0 var(--line),
+    inset 0 0 22px 1px color-mix(in srgb, var(--halo) 45%, transparent);
+}
+
+/* Installed on an iPhone the screen itself is rounded at the top too. */
+.phone .edge {
+  border-radius: 0 0 var(--corner) var(--corner);
+}
+
+/* ---------- Desktop and tablet panel ---------- */
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: min(600px, calc(100dvh - 2 * var(--space-6)));
+  padding: 16px;
+  border: 1px solid var(--v-line);
+  border-radius: 20px;
+  /* Glass by request. Dense enough that text holds 4.5:1 even over white. */
+  background: rgb(12 15 21 / 86%);
+  backdrop-filter: blur(24px) saturate(1.3);
+  -webkit-backdrop-filter: blur(24px) saturate(1.3);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 40%);
+  animation: panel-in 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.98);
+  }
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.smallOrb {
+  flex: none;
+  width: 112px;
+  margin: -6px 0 -6px -6px;
+}
+
+.smallOrb .glows span {
+  inset: -4%;
+}
+
+.who {
+  flex: 1;
+  min-width: 0;
+}
+
+.who h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.panelState {
+  font-size: 14px;
+  color: var(--v-dim);
+}
+
+.panel .round {
+  width: 44px;
+  height: 44px;
+}
+
+.panel .recording {
+  justify-content: flex-start;
+}
+
+.panel .log {
+  flex: 0 1 auto;
+  height: 240px;
+}
+
+.panel .turns {
+  gap: 12px;
+  font-size: 14px;
+}
+
+/* ---------- Landscape phone: orb left, words right ---------- */
+
+@media (max-height: 500px) {
+  .pane[data-pane='orb'] {
+    display: grid;
+    grid-template: 'orb top' auto 'orb words' 1fr 'orb controls' auto 'orb swipe' auto / 1fr 1fr;
+    column-gap: 16px;
+  }
+
+  .pane[data-pane='orb'] .top {
+    grid-area: top;
+    justify-self: center;
+    padding-block: 0;
+  }
+
+  .middle {
+    grid-area: orb;
+    height: 100%;
+  }
+
+  .words {
+    grid-area: words;
+    min-height: 0;
+    justify-content: center;
+  }
+
+  .pane[data-pane='orb'] .controls {
+    grid-area: controls;
+    justify-self: center;
+    padding-block: 4px;
+  }
+
+  .swipe {
+    grid-area: swipe;
+    justify-self: center;
+  }
+
+  .pane[data-pane='transcript'] .top {
+    display: none;
+  }
+
+  .foot {
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  .foot .controls {
+    gap: 16px;
+    padding-block: 0;
+  }
+
+  .round {
+    width: 52px;
+    height: 52px;
+  }
+}
+
+/* ---------- Motion ---------- */
+
+@keyframes swell {
+  0%,
+  100% {
+    opacity: 0.62;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panel {
+    animation-name: fade-in;
+  }
+
+  .recDot {
+    animation: none;
+  }
+
+  .edgeLayer[data-on] span {
+    animation-duration: 5s;
+  }
+
+  .round {
+    transition: none;
+  }
+}
+
+/* ---------- The floating button ---------- */
+
+/* Above the assistant bubble (AssistantBubble.tsx), the same glass circle. */
+.fab {
+  position: fixed;
+  right: 20px;
+  bottom: calc(20px + 52px + var(--space-3));
+  z-index: var(--z-rail);
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--content-primary);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.fab[data-active] {
+  color: var(--color-accent);
+}
+
+/* Phones: stacked over the bubble, which sits just above the tab bar (components.css .ai-bubble). */
+@media (max-width: 900px) {
+  .fab {
+    right: var(--space-4);
+    bottom: calc(var(--tabbar-h) + var(--tabbar-safe) + var(--space-3) + 52px + var(--space-3));
+  }
+}
+
+:global(:root[data-keyboard='open']) .fab {
+  display: none;
+}
+
+.fabNote {
+  position: fixed;
+  right: 84px;
+  bottom: calc(20px + 52px + var(--space-3) + 12px);
+  z-index: var(--z-rail);
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-divider);
+  color: var(--content-primary);
+  font-size: 13px;
+  pointer-events: none;
+}
+
+@media (max-width: 900px) {
+  .fabNote {
+    right: calc(var(--space-4) + 64px);
+    bottom: calc(var(--tabbar-h) + var(--tabbar-safe) + var(--space-3) + 52px + var(--space-3) + 12px);
+  }
+}
+
+/* Changes the assistant proposed, waiting for approval, as in the chat. */
+.approvals {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-height: 40vh;
+  overflow-y: auto;
+  text-align: left;
+}

@@ -613,3 +613,52 @@ export const aiActions = pgTable(
   },
   (t) => [index("ai_actions_conversation_id_idx").on(t.conversationId, t.createdAt)],
 );
+
+// ── meetings ──
+
+/** A recorded finance meeting. Audio is transcribed chunk by chunk and never stored. */
+export const meetings = pgTable(
+  "meetings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    status: text("status", { enum: ["recording", "summarizing", "ready", "failed"] })
+      .notNull()
+      .default("recording"),
+    transcript: text("transcript").notNull().default(""),
+    /** Highest clip number already transcribed, so a retried clip isn't added twice. */
+    lastChunkSeq: integer("last_chunk_seq").notNull().default(-1),
+    /** The AI's notes (action items live in meeting_action_items so they can be ticked off). */
+    summary: jsonb("summary").$type<{
+      summary: string;
+      decisions: string[];
+      notes: string;
+      followUps: string[];
+    }>(),
+    summaryError: text("summary_error"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    durationSeconds: integer("duration_seconds"),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("meetings_started_at_idx").on(t.startedAt)],
+);
+
+export const meetingActionItems = pgTable(
+  "meeting_action_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    meetingId: uuid("meeting_id")
+      .notNull()
+      .references(() => meetings.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    text: text("text").notNull(),
+    owner: text("owner"),
+    due: date("due"),
+    done: boolean("done").notNull().default(false),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+  },
+  (t) => [index("meeting_action_items_meeting_idx").on(t.meetingId)],
+);

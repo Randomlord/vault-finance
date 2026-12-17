@@ -22,6 +22,7 @@ import {
 } from "../../lib/reviewPrefs.js";
 import { TrendChart } from "./TrendChart.js";
 import { useData } from "../../lib/useData.js";
+import { MeetingRecordControl } from "./MeetingRecordControl.js";
 import { useApp } from "../../state/store.js";
 
 /**
@@ -246,6 +247,7 @@ export function ReviewPresenter({
           />
         </div>
         <div style={{ flex: 1 }} />
+        {aiVisible && <MeetingRecordControl />}
         {prefs.autoAdvanceSeconds > 0 && (
           <Button
             variant="ghost"
