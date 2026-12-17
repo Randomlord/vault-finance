@@ -14,7 +14,7 @@ import { rateLimited } from "../errors.js";
  * Single-household scale, so in-memory is proportionate; a Redis-backed store
  * can replace this transparently later (mirrors the note in auth/routes.ts).
  */
-function makeWindow(max: number, windowMs: number) {
+export function makeWindow(max: number, windowMs: number) {
   const hits = new Map<string, number[]>();
   return (key: string): boolean => {
     const now = Date.now();

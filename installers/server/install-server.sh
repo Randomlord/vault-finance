@@ -662,7 +662,7 @@ SMTP_SECURE=$SMTP_SECURE
 MAIL_FROM=$MAIL_FROM
 "; fi
 # Settings this installer doesn't ask about are carried over unchanged.
-for key in SURVEY_URL \
+for key in SURVEY_URL FEATURE_REQUEST_EMAIL \
            AI_HOST_PROXMOX_URL AI_HOST_PROXMOX_NODE AI_HOST_VMID AI_HOST_PROXMOX_TOKEN AI_HOST_PROXMOX_FINGERPRINT \
            UPDATE_CHECK_ENABLED UPDATE_OPERATOR_MANAGED VAULT_VERSION; do
   val="$(envget "$key")"

@@ -137,6 +137,12 @@ import {
   YearlyReport,
   type ReviewPeriod,
 } from "../schemas/reports.js";
+import {
+  FeatureRequestChatResponse,
+  SendFeatureRequestResponse,
+  type FeatureRequestChatRequest,
+  type SendFeatureRequest,
+} from "../schemas/featureRequests.js";
 
 /**
  * Transport abstraction: the browser passes global fetch; the Tauri desktop
@@ -984,6 +990,14 @@ export class ApiClient {
       "GET",
       `/reports/review/insights?period=${period}${start ? `&start=${start}` : ""}`,
     );
+  }
+
+  // ── Feature requests ──
+  featureRequestChat(body: FeatureRequestChatRequest) {
+    return this.request(FeatureRequestChatResponse, "POST", "/feature-requests/chat", body);
+  }
+  sendFeatureRequest(body: SendFeatureRequest) {
+    return this.request(SendFeatureRequestResponse, "POST", "/feature-requests", body);
   }
   /** Raw CSV text — the caller saves it (download in browser, dialog in Tauri). */
   async exportCsv(from?: string, to?: string): Promise<string> {

@@ -92,6 +92,8 @@ const EnvSchema = z.object({
   // (port 8443), and set APP_PUBLIC_URL to the server's NetBird address.
   NETBIRD_MANAGEMENT_URL: z.string().url().startsWith("https://").optional().or(z.literal("")),
   NETBIRD_SETUP_KEY: z.string().regex(/^[A-Za-z0-9-]{8,100}$/).optional().or(z.literal("")),
+  // Where "Request a feature" emails go. Unset = the household owner's account email.
+  FEATURE_REQUEST_EMAIL: z.string().email().optional().or(z.literal("")),
   // Optional post-onboarding feedback survey; the welcome email links it when set.
   SURVEY_URL: z.string().optional(),
 
@@ -158,6 +160,7 @@ export interface AppConfig {
     from: string;
     appPublicUrl?: string;
     surveyUrl?: string;
+    featureRequestEmail?: string;
   };
   updates: {
     enabled: boolean;
@@ -238,6 +241,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       from: parsed.MAIL_FROM ?? "Vault Finance <no-reply@vault.local>",
       ...(parsed.APP_PUBLIC_URL ? { appPublicUrl: parsed.APP_PUBLIC_URL.replace(/\/+$/, "") } : {}),
       ...(parsed.SURVEY_URL ? { surveyUrl: parsed.SURVEY_URL } : {}),
+      ...(parsed.FEATURE_REQUEST_EMAIL ? { featureRequestEmail: parsed.FEATURE_REQUEST_EMAIL } : {}),
     },
     ...(parsed.NETBIRD_MANAGEMENT_URL && parsed.NETBIRD_SETUP_KEY
       ? { netbird: { managementUrl: parsed.NETBIRD_MANAGEMENT_URL.replace(/\/+$/, ""), setupKey: parsed.NETBIRD_SETUP_KEY } }
