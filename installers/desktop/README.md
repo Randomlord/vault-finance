@@ -53,6 +53,10 @@ cd apps/desktop
 pnpm tauri build
 ```
 
+Intel Mac (including a 2016 MacBook Pro) with Touch ID unlock and ad-hoc
+signing: [`scripts/build-macos-intel.sh`](../../scripts/build-macos-intel.sh)
+and [`docs/macos-touchid.md`](../../docs/macos-touchid.md).
+
 Bundles are written to
 `apps/desktop/src-tauri/target/release/bundle/` (an `appimage/` and `deb/`
 folder on Linux, `msi/` + `nsis/` on Windows, `dmg/` on macOS). Tauri only

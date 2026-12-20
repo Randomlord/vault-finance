@@ -1,6 +1,7 @@
 mod biometric;
 mod commands;
 mod lockwatch;
+mod login_keychain;
 mod netbird;
 mod tailscale;
 mod tls;
@@ -32,15 +33,24 @@ pub fn run() {
     // calls these plugins, so the webview gets no permissions for them.
     #[cfg(target_os = "ios")]
     {
-        builder = builder
-            .plugin(tauri_plugin_biometric::init())
-            .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build());
+        builder = builder.plugin(tauri_plugin_biometric::init()).plugin(
+            tauri_plugin_opener::Builder::new()
+                .open_js_links_on_click(false)
+                .build(),
+        );
     }
-    // Android: outside links and the NetBird app handoff open through the
-    // system, the same way.
+    // Android: BiometricPrompt, encrypted secret storage, edge-to-edge
+    // insets, and outside links / the NetBird app handoff.
     #[cfg(target_os = "android")]
     {
-        builder = builder.plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build());
+        builder = builder
+            .plugin(tauri_plugin_biometric::init())
+            .plugin(tauri_plugin_vault_android::init())
+            .plugin(
+                tauri_plugin_opener::Builder::new()
+                    .open_js_links_on_click(false)
+                    .build(),
+            );
     }
     builder
         .invoke_handler(tauri::generate_handler![
@@ -65,6 +75,13 @@ pub fn run() {
             biometric::biometric_status,
             biometric::biometric_authenticate,
             biometric::biometric_cancel,
+            biometric::touchid_status,
+            biometric::touchid_authenticate,
+            biometric::touchid_cancel,
+            commands::login_keychain_get,
+            commands::login_keychain_set,
+            commands::login_keychain_delete,
+            commands::android_window_insets,
         ])
         .setup(|app| {
             // Lock the app when the screen locks or the computer sleeps.

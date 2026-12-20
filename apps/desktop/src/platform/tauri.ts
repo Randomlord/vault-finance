@@ -16,6 +16,12 @@ import type {
 } from "./types.js";
 import { followKeyboard, suppressProgrammaticKeyboard } from "./iosKeyboard.js";
 import { vpnClient } from "../lib/privateNetwork.js";
+import { biometricCommands } from "./biometricCommands.js";
+import {
+  applyAndroidInsets,
+  ensureAndroidDeviceWidthViewport,
+  type AndroidInsets,
+} from "./androidHost.js";
 
 interface RustHttpResponse {
   status: number;
@@ -73,6 +79,23 @@ export async function createTauriPlatform(): Promise<HostPlatform> {
     // The app shrinks to the space above the keyboard instead of sliding up.
     followKeyboard();
   }
+  if (android) {
+    // Same phone chrome as iOS: edge-to-edge safe areas, 48dp tap targets,
+    // and the bottom tab bar even if the WebView reports physical pixels.
+    document.documentElement.dataset.platform = "android";
+    ensureAndroidDeviceWidthViewport();
+    suppressProgrammaticKeyboard();
+    followKeyboard();
+    const apply = (insets: AndroidInsets) => applyAndroidInsets(insets);
+    const refreshInsets = () => {
+      void invoke<AndroidInsets>("android_window_insets")
+        .then(apply)
+        .catch(() => {});
+    };
+    refreshInsets();
+    window.addEventListener("resize", refreshInsets);
+    window.visualViewport?.addEventListener("resize", refreshInsets);
+  }
   const platformName: ApiPlatform =
     os === "windows" ? "windows" : os === "macos" ? "macos" : ios ? "ios" : android ? "android" : "linux";
   // Best-effort: a device name is a nicety, not a reason to fail boot.
@@ -85,6 +108,7 @@ export async function createTauriPlatform(): Promise<HostPlatform> {
 
   const getPin = async (address: string) =>
     (await store.get<string>(`pin:${address}`)) ?? null;
+  const bio = biometricCommands(platformName);
 
   return {
     kind: "tauri",
@@ -253,14 +277,14 @@ export async function createTauriPlatform(): Promise<HostPlatform> {
 
     async biometricStatus() {
       try {
-        return await invoke<BiometricStatus>("biometric_status");
+        return await invoke<BiometricStatus>(bio.status);
       } catch {
         return { available: false, label: "Biometrics", reason: "Couldn't check this device." };
       }
     },
     async biometricAuthenticate(reason): Promise<BiometricResult> {
       try {
-        await invoke("biometric_authenticate", { reason });
+        await invoke(bio.authenticate, { reason });
         return { ok: true };
       } catch (err) {
         // Rust serializes BiometricError as "cancelled" | "interrupted" | "failed" | "unavailable: <why>".
@@ -270,17 +294,17 @@ export async function createTauriPlatform(): Promise<HostPlatform> {
       }
     },
     async biometricCancel() {
-      await invoke("biometric_cancel").catch(() => {});
+      await invoke(bio.cancel).catch(() => {});
     },
 
     async getSecret(key) {
-      return await invoke<string | null>("get_secret", { key });
+      return await invoke<string | null>(bio.getSecret, { key });
     },
     async setSecret(key, value) {
-      await invoke("set_secret", { key, value });
+      await invoke(bio.setSecret, { key, value });
     },
     async deleteSecret(key) {
-      await invoke("delete_secret", { key });
+      await invoke(bio.deleteSecret, { key });
     },
   };
 }

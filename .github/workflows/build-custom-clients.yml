@@ -1,0 +1,195 @@
+# Build the custom Intel macOS .dmg (Touch ID + Login Keychain) and the
+# Pixel-ready Android .apk. Trigger by hand: Actions → Build Custom Clients.
+name: Build Custom Clients
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which clients to build
+        type: choice
+        options:
+          - both
+          - macos
+          - android
+        default: both
+
+jobs:
+  macos-intel:
+    if: ${{ inputs.target == 'both' || inputs.target == 'macos' }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin,wasm32-unknown-unknown
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+          key: custom-macos-intel
+
+      - name: Install JavaScript dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared workspace packages
+        run: pnpm --filter '@vault/desktop^...' build
+
+      - name: Build Intel macOS app and dmg
+        working-directory: apps/desktop
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "10.15"
+        run: |
+          pnpm tauri build \
+            --target x86_64-apple-darwin \
+            --bundles app,dmg \
+            --config '{"bundle":{"createUpdaterArtifacts":false,"macOS":{"signingIdentity":"-"}}}'
+
+      - name: Ad-hoc sign the app bundle
+        run: |
+          set -euo pipefail
+          APP=$(find apps/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/macos -maxdepth 1 -name '*.app' -print -quit)
+          test -n "$APP"
+          codesign --force --deep --sign - "$APP"
+          codesign -dv --verbose=2 "$APP"
+          DMG=$(find apps/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/dmg -maxdepth 1 -name '*.dmg' -print -quit)
+          if [ -n "$DMG" ]; then
+            codesign --force --sign - "$DMG" || true
+          fi
+
+      - name: Upload Intel .dmg
+        uses: actions/upload-artifact@v4
+        with:
+          name: vault-finance-macos-intel
+          if-no-files-found: error
+          path: apps/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
+
+  android:
+    if: ${{ inputs.target == 'both' || inputs.target == 'android' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Android SDK and NDK 27
+        run: |
+          sdkmanager --install "ndk;27.2.12479018" "platforms;android-35" "build-tools;35.0.0" >/dev/null
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,wasm32-unknown-unknown
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+          key: custom-android
+
+      - name: Install JavaScript dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared workspace packages
+        run: pnpm --filter '@vault/desktop^...' build
+
+      - name: Build the Android release APK
+        working-directory: apps/desktop
+        run: |
+          pnpm exec tauri android init --ci
+          pnpm exec tauri android build --apk --ci
+
+      - name: Sign the APK
+        shell: bash
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          unsigned=$(find apps/desktop/src-tauri/gen/android -name '*release*.apk' | head -1)
+          if [ -z "$unsigned" ]; then
+            unsigned=$(find apps/desktop/src-tauri/gen/android -name '*.apk' | head -1)
+          fi
+          test -n "$unsigned"
+          mkdir -p "$RUNNER_TEMP/apk"
+          aligned="$RUNNER_TEMP/apk/aligned.apk"
+          out="$RUNNER_TEMP/apk/vault-finance-android.apk"
+          "$tools/zipalign" -f -p 4 "$unsigned" "$aligned"
+
+          if [ -n "${ANDROID_KEYSTORE}" ] && [ -n "${ANDROID_KEYSTORE_PASSWORD}" ] && [ -n "${ANDROID_KEY_ALIAS}" ]; then
+            ks="$RUNNER_TEMP/release.jks"
+            printf '%s' "$ANDROID_KEYSTORE" | base64 -d > "$ks"
+            "$tools/apksigner" sign --ks "$ks" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+              --ks-pass "env:ANDROID_KEYSTORE_PASSWORD" --out "$out" "$aligned"
+            rm -f "$ks"
+            echo "Signed with the repository ANDROID_KEYSTORE secret." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "ANDROID_KEYSTORE secrets are not set; generating a temporary signing key."
+            tmpks="$RUNNER_TEMP/temporary-debug.jks"
+            tmppass="temporary-vault-finance"
+            keytool -genkeypair -keystore "$tmpks" -alias vault-temp -keyalg RSA -keysize 2048 \
+              -validity 30 -storepass "$tmppass" -keypass "$tmppass" \
+              -dname "CN=Vault Finance Temporary, OU=Custom Fork, O=Vault Finance, L=Local, ST=NA, C=US"
+            "$tools/apksigner" sign --ks "$tmpks" --ks-key-alias vault-temp \
+              --ks-pass "pass:$tmppass" --out "$out" "$aligned"
+            rm -f "$tmpks"
+            {
+              echo "## Temporary Android signing key"
+              echo
+              echo "This APK was signed with a **temporary** key generated for this workflow run."
+              echo "Future Android updates will **not** install in-place over this build."
+              echo
+              echo "Add a permanent keystore as repository secrets so later APKs update cleanly:"
+              echo
+              echo "- \`ANDROID_KEYSTORE\` — base64 of your \`.jks\` file"
+              echo "- \`ANDROID_KEYSTORE_PASSWORD\`"
+              echo "- \`ANDROID_KEY_ALIAS\`"
+              echo
+              echo "See \`docs/custom-fork-updates.md\` for the one-time \`keytool\` and \`base64\` commands."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          "$tools/apksigner" verify --verbose "$out"
+          cp "$out" "$GITHUB_WORKSPACE/vault-finance-android.apk"
+
+      - name: Upload Android .apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: vault-finance-android
+          if-no-files-found: error
+          path: vault-finance-android.apk

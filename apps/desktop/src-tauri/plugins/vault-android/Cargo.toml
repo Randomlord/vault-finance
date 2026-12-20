@@ -1,0 +1,17 @@
+[package]
+name = "tauri-plugin-vault-android"
+version = "0.1.0"
+description = "Android edge-to-edge insets and EncryptedSharedPreferences for Vault Finance"
+edition = "2021"
+license = "AGPL-3.0-only"
+links = "tauri-plugin-vault-android"
+build = "build.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+thiserror = "2"
+
+[build-dependencies]
+tauri-plugin = { version = "2", features = ["build"] }

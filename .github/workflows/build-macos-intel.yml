@@ -1,0 +1,75 @@
+# Build an Intel (x86_64-apple-darwin) Vault Finance .dmg with Touch ID
+# unlock. Trigger by hand from the Actions tab (workflow_dispatch).
+#
+# The runner may be Apple Silicon; the Intel triple is passed explicitly so
+# the artifact runs on a 2016 Intel MacBook Pro. The bundle is ad-hoc signed
+# (identity "-") — no Apple Developer certificate is required.
+name: build-macos-intel
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin,wasm32-unknown-unknown
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+          key: macos-intel-touchid
+
+      - name: Install JavaScript dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared workspace packages
+        run: pnpm --filter '@vault/desktop^...' build
+
+      - name: Build Intel macOS app and dmg
+        working-directory: apps/desktop
+        env:
+          MACOSX_DEPLOYMENT_TARGET: "10.15"
+        run: |
+          pnpm tauri build \
+            --target x86_64-apple-darwin \
+            --bundles app,dmg \
+            --config '{"bundle":{"createUpdaterArtifacts":false,"macOS":{"signingIdentity":"-"}}}'
+
+      - name: Ad-hoc sign the app bundle
+        run: |
+          set -euo pipefail
+          APP=$(find apps/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/macos -maxdepth 1 -name '*.app' -print -quit)
+          test -n "$APP"
+          codesign --force --deep --sign - "$APP"
+          codesign -dv --verbose=2 "$APP"
+          DMG=$(find apps/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/dmg -maxdepth 1 -name '*.dmg' -print -quit)
+          if [ -n "$DMG" ]; then
+            codesign --force --sign - "$DMG" || true
+          fi
+
+      - name: Upload Intel .dmg and .app
+        uses: actions/upload-artifact@v4
+        with:
+          name: vault-finance-macos-intel
+          if-no-files-found: error
+          path: |
+            apps/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/dmg/*.dmg
+            apps/desktop/src-tauri/target/x86_64-apple-darwin/release/bundle/macos/*.app

@@ -339,8 +339,10 @@ fallback. Each person turns it on for themselves, on each computer.
 | OS | What's used | Requirements |
 |---|---|---|
 | Windows 10/11 | Windows Hello (face, fingerprint, or PIN) | Set up in *Settings → Accounts → Sign-in options* |
-| macOS | Touch ID | A Mac or keyboard with Touch ID, with a finger enrolled |
+| macOS | Touch ID | A Mac or keyboard with Touch ID, with a finger enrolled. Local Intel builds: [docs/macos-touchid.md](docs/macos-touchid.md) |
 | Linux | Fingerprint reader via `fprintd` | `fprintd` installed, a [libfprint-supported reader](https://fprint.freedesktop.org/supported-devices.html), and a finger enrolled (`fprintd-enroll`) |
+| iOS | Face ID or Touch ID | An iPhone with Face ID or Touch ID set up |
+| Android | Biometric unlock (fingerprint or face) | A phone with a biometric sensor and an enrolled fingerprint or face. Custom fork builds: [docs/custom-fork-updates.md](docs/custom-fork-updates.md) |
 
 Nothing biometric leaves your computer — the server only stores a revocable
 per-device key ([ADR-0008](docs/adr/0008-biometric-sign-in.md)). Revoke a lost

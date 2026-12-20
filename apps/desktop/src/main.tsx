@@ -6,6 +6,14 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.js";
 import { AdminApp } from "./screens/admin/AdminApp.js";
 import { bootstrap } from "./state/store.js";
+import { ensureAndroidDeviceWidthViewport, isAndroidUserAgent } from "./platform/androidHost.js";
+
+// Mark Android before React paints so the phone tab bar and 48dp targets
+// apply even when the WebView reports a physical-pixel width.
+if (typeof navigator !== "undefined" && isAndroidUserAgent()) {
+  document.documentElement.dataset.platform = "android";
+  ensureAndroidDeviceWidthViewport();
+}
 
 /**
  * One bundle, two entry points. The admin console runs in its own OS window

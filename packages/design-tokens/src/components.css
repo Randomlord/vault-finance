@@ -1420,30 +1420,60 @@ button.list-row:active, .list-row[role="button"]:active {
   border: 0;
 }
 
-/* iOS app (data-platform="ios", set by the Tauri host). The page runs edge to
-   edge (viewport-fit=cover), so the header clears the notch / Dynamic Island
-   and the tab bar clears the home indicator. Inputs stay at 16px there:
-   WebKit on iPhone zooms the whole page into any field smaller than that. */
-:root[data-platform="ios"] {
+/* iOS / Android apps (data-platform set by the Tauri host). The page runs
+   edge to edge (viewport-fit=cover), so the header clears the notch / cutout
+   and the tab bar clears the home indicator / gesture bar. Inputs stay at
+   16px on iPhone: WebKit zooms the whole page into any field smaller than
+   that. Android writes WindowInsets into the same --safe-* variables. */
+:root[data-platform="ios"],
+:root[data-platform="android"] {
   --tabbar-safe: max(0px, calc(var(--safe-bottom) - 12px));
 }
-:root[data-platform="ios"] .app-header {
+:root[data-platform="ios"] .app-header,
+:root[data-platform="android"] .app-header {
   height: calc(var(--header-h) + var(--safe-top));
   padding-top: var(--safe-top);
 }
-:root[data-platform="ios"] .app-main {
+:root[data-platform="ios"] .app-main,
+:root[data-platform="android"] .app-main {
   padding-left: var(--safe-left);
   padding-right: var(--safe-right);
 }
 :root[data-platform="ios"] input,
 :root[data-platform="ios"] select,
 :root[data-platform="ios"] textarea,
-:root[data-platform="ios"] .input {
+:root[data-platform="ios"] .input,
+:root[data-platform="android"] input,
+:root[data-platform="android"] select,
+:root[data-platform="android"] textarea,
+:root[data-platform="android"] .input {
   font-size: max(16px, 1em);
 }
-:root[data-platform="ios"] body {
+:root[data-platform="ios"] body,
+:root[data-platform="android"] body {
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior: none;
+}
+
+/* Android Material tap targets: at least 48×48dp for buttons, tabs, menu rows. */
+:root[data-platform="android"] .btn,
+:root[data-platform="android"] .btn-icon,
+:root[data-platform="android"] .tab,
+:root[data-platform="android"] .tab-item,
+:root[data-platform="android"] .seg-opt,
+:root[data-platform="android"] .list-row,
+:root[data-platform="android"] .panel-link,
+:root[data-platform="android"] [role="button"],
+:root[data-platform="android"] [role="tab"],
+:root[data-platform="android"] [role="menuitem"] {
+  min-height: 48px;
+}
+:root[data-platform="android"] .btn-icon {
+  width: 48px;
+  min-width: 48px;
+}
+:root[data-platform="android"] .tab-item {
+  min-width: 48px;
 }
 
 /* ── Phone: nothing moves sideways ──
@@ -1959,6 +1989,52 @@ button.list-row:active, .list-row[role="button"]:active {
   .assistant-phone { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .assistant-phone .chat-composer { padding: var(--space-3) 0 !important; }
   .hide-narrow { display: none; }
+}
+
+/* Android always uses the phone chrome. A Pixel 9 Pro XL WebView can report
+   1344 physical pixels, which would otherwise skip the max-width: 900px
+   rules even though the device is a phone. */
+:root[data-platform="android"] .tabbar {
+  position: relative;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  flex: none;
+  height: calc(var(--tabbar-h) + var(--tabbar-safe));
+  padding: 0 0 var(--tabbar-safe);
+  border: 0;
+  border-top: 1px solid var(--color-divider);
+  border-radius: 0;
+  background: var(--color-surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+:root[data-platform="android"] .tabbar-indicator { display: none; }
+:root[data-platform="android"] .phone-topbar,
+:root[data-platform="android"] .app-main[data-scrolled="true"] .phone-topbar {
+  position: relative;
+  flex: none;
+  background: var(--color-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+  border-bottom: 1px solid var(--color-divider);
+  padding-top: var(--safe-top);
+}
+:root[data-platform="android"] .hide-narrow { display: none; }
+:root[data-platform="android"] .dialog-backdrop { align-items: end; padding: 0; }
+:root[data-platform="android"] .dialog {
+  width: 100%;
+  max-height: calc(100dvh - var(--safe-top) - var(--space-4));
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  padding: var(--space-2) var(--space-4) calc(var(--space-4) + var(--safe-bottom));
+}
+:root[data-platform="android"] .sheet {
+  padding-bottom: calc(var(--space-6) + var(--safe-bottom));
+}
+:root[data-platform="android"] .app-header {
+  padding-top: var(--safe-top);
 }
 
 /* ── iPhone keyboard ──
