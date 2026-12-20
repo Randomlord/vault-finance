@@ -36,11 +36,18 @@ they don't fit.
   - Windows — `UserConsentVerifier` via `IUserConsentVerifierInterop`
     (parented to our window; face, fingerprint, or Windows Hello PIN).
   - macOS — LocalAuthentication, `DeviceOwnerAuthenticationWithBiometrics`.
+    The prompt runs on the main thread. Device keys and session secrets are
+    stored in the legacy Login Keychain so a locally built, ad-hoc signed
+    app works without Data Protection Keychain entitlements
+    (`errSecMissingEntitlement`). See [macos-touchid.md](../macos-touchid.md).
   - Linux — fprintd over the system D-Bus (`net.reactivated.Fprint`); needs a
     reader supported by libfprint and an enrolled finger. 30 s scan timeout,
     cancellable from the UI.
   - iOS (Phase 2) — `tauri-plugin-biometric` behind the same `HostPlatform`
     methods.
+  - Android — `tauri-plugin-biometric` (`BiometricPrompt`, no device-PIN
+    fallback). The server-issued device key is stored in
+    `EncryptedSharedPreferences` because `keyring` has no Android backend.
 - A biometric sign-in satisfies TOTP (ADR-0003 2FA): enrollment itself needed a
   full password(+TOTP) session, and the key alone is useless without passing
   the device's biometric check — the same possession-plus-inherence trade-off

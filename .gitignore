@@ -12,6 +12,8 @@ coverage/
 .dev-stack-preview/
 apps/desktop/src-tauri/target/
 apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/plugins/vault-android/target/
+apps/desktop/src-tauri/plugins/vault-android/Cargo.lock
 docker/data/
 docker/multi/families/
 docker/multi/backups/

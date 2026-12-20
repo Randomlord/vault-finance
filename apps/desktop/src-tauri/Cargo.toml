@@ -35,9 +35,12 @@ thiserror = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-single-instance = "2"
 
-# iOS: Face ID / Touch ID, and opening links in Safari (no `open` binary there).
+# Android: BiometricPrompt, EncryptedSharedPreferences, edge-to-edge insets,
+# and opening links / the NetBird handoff through the system.
 [target."cfg(target_os = \"android\")".dependencies]
+tauri-plugin-biometric = "2"
 tauri-plugin-opener = "2"
+tauri-plugin-vault-android = { path = "plugins/vault-android" }
 
 [target."cfg(target_os = \"ios\")".dependencies]
 objc2 = "0.6"
@@ -61,6 +64,8 @@ objc2 = "0.6"
 objc2-foundation = "0.3"
 objc2-local-authentication = "0.3"
 block2 = "0.6"
+# Legacy Login Keychain (SecKeychain). Not the Data Protection Keychain.
+security-framework = "2.11"
 
 [target."cfg(target_os = \"linux\")".dependencies]
 zbus = "5"

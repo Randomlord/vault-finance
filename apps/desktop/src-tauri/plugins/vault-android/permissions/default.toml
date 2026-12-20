@@ -1,0 +1,3 @@
+[default]
+description = "Android host helpers used only from the Rust side."
+permissions = []

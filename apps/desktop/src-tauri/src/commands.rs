@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+#[cfg(not(any(target_os = "macos", target_os = "android")))]
 const KEYRING_SERVICE: &str = "com.vault-finance.desktop";
 
 #[derive(Debug, thiserror::Error)]
@@ -43,7 +44,11 @@ static STREAMS: std::sync::LazyLock<Mutex<HashMap<String, Arc<tokio::sync::Notif
 
 #[tauri::command]
 pub fn cancel_stream(stream_id: String) {
-    if let Some(n) = STREAMS.lock().unwrap_or_else(|e| e.into_inner()).get(&stream_id) {
+    if let Some(n) = STREAMS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&stream_id)
+    {
         n.notify_one();
     }
 }
@@ -149,7 +154,10 @@ pub async fn http_request_stream(
 
     let cancel = Arc::new(tokio::sync::Notify::new());
     if let Some(id) = &args.stream_id {
-        STREAMS.lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone(), cancel.clone());
+        STREAMS
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id.clone(), cancel.clone());
     }
     let result = async {
         let mut res = tokio::select! {
@@ -264,7 +272,9 @@ pub fn open_external(
     url: String,
 ) -> Result<(), CommandError> {
     let ok = url.starts_with("https://")
-        && !url.chars().any(|c| c.is_whitespace() || c == '"' || c == '\'' || c == '`');
+        && !url
+            .chars()
+            .any(|c| c.is_whitespace() || c == '"' || c == '\'' || c == '`');
     if !ok {
         return Err(CommandError::Other("only https links can be opened".into()));
     }
@@ -331,7 +341,9 @@ pub fn run_external_updater(app: tauri::AppHandle) -> Result<(), CommandError> {
 #[tauri::command]
 pub fn open_admin_window(_app: tauri::AppHandle) -> Result<(), CommandError> {
     // One window on iPhone; the UI hides the admin entry point there.
-    Err(CommandError::Other("the admin console isn't available on this device".into()))
+    Err(CommandError::Other(
+        "the admin console isn't available on this device".into(),
+    ))
 }
 
 #[cfg(desktop)]
@@ -348,12 +360,17 @@ pub fn open_admin_window(app: tauri::AppHandle) -> Result<(), CommandError> {
         .map_err(|e| CommandError::Other(e.to_string()))
 }
 
-// ── Secrets: OS keychain (macOS Keychain, Windows Credential Manager,
-//    Secret Service on Linux). Refresh tokens never touch plain files. ──
+// ── Secrets: OS keychain (macOS Login Keychain, Windows Credential Manager,
+//    Secret Service on Linux) or Android EncryptedSharedPreferences.
+//    Refresh tokens never touch plain files.
+//    macOS uses the legacy Login Keychain so ad-hoc signed local builds work
+//    without Data Protection Keychain entitlements.
+//    Android has no `keyring` backend, so secrets live in
+//    EncryptedSharedPreferences (AES-256, master key in the Android Keystore). ──
 
-#[tauri::command]
-pub fn get_secret(key: String) -> Result<Option<String>, CommandError> {
-    let entry = keyring::Entry::new(KEYRING_SERVICE, &key)?;
+#[cfg(not(any(target_os = "macos", target_os = "android")))]
+fn keyring_get(key: &str) -> Result<Option<String>, CommandError> {
+    let entry = keyring::Entry::new(KEYRING_SERVICE, key)?;
     match entry.get_password() {
         Ok(v) => Ok(Some(v)),
         Err(keyring::Error::NoEntry) => Ok(None),
@@ -361,18 +378,139 @@ pub fn get_secret(key: String) -> Result<Option<String>, CommandError> {
     }
 }
 
-#[tauri::command]
-pub fn set_secret(key: String, value: String) -> Result<(), CommandError> {
-    keyring::Entry::new(KEYRING_SERVICE, &key)?.set_password(&value)?;
+#[cfg(not(any(target_os = "macos", target_os = "android")))]
+fn keyring_set(key: &str, value: &str) -> Result<(), CommandError> {
+    keyring::Entry::new(KEYRING_SERVICE, key)?.set_password(value)?;
     Ok(())
 }
 
-#[tauri::command]
-pub fn delete_secret(key: String) -> Result<(), CommandError> {
-    let entry = keyring::Entry::new(KEYRING_SERVICE, &key)?;
+#[cfg(not(any(target_os = "macos", target_os = "android")))]
+fn keyring_delete(key: &str) -> Result<(), CommandError> {
+    let entry = keyring::Entry::new(KEYRING_SERVICE, key)?;
     match entry.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(e) => Err(e.into()),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn secret_get(_app: &tauri::AppHandle, key: &str) -> Result<Option<String>, CommandError> {
+    crate::login_keychain::get(key).map_err(|e| CommandError::Other(e.to_string()))
+}
+
+#[cfg(target_os = "macos")]
+fn secret_set(_app: &tauri::AppHandle, key: &str, value: &str) -> Result<(), CommandError> {
+    crate::login_keychain::set(key, value).map_err(|e| CommandError::Other(e.to_string()))
+}
+
+#[cfg(target_os = "macos")]
+fn secret_delete(_app: &tauri::AppHandle, key: &str) -> Result<(), CommandError> {
+    crate::login_keychain::delete(key).map_err(|e| CommandError::Other(e.to_string()))
+}
+
+#[cfg(target_os = "android")]
+fn secret_get(app: &tauri::AppHandle, key: &str) -> Result<Option<String>, CommandError> {
+    use tauri_plugin_vault_android::VaultAndroidExt;
+    app.vault_android()
+        .secret_get(key)
+        .map_err(|e| CommandError::Other(e.to_string()))
+}
+
+#[cfg(target_os = "android")]
+fn secret_set(app: &tauri::AppHandle, key: &str, value: &str) -> Result<(), CommandError> {
+    use tauri_plugin_vault_android::VaultAndroidExt;
+    app.vault_android()
+        .secret_set(key, value)
+        .map_err(|e| CommandError::Other(e.to_string()))
+}
+
+#[cfg(target_os = "android")]
+fn secret_delete(app: &tauri::AppHandle, key: &str) -> Result<(), CommandError> {
+    use tauri_plugin_vault_android::VaultAndroidExt;
+    app.vault_android()
+        .secret_delete(key)
+        .map_err(|e| CommandError::Other(e.to_string()))
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "android")))]
+fn secret_get(_app: &tauri::AppHandle, key: &str) -> Result<Option<String>, CommandError> {
+    keyring_get(key)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "android")))]
+fn secret_set(_app: &tauri::AppHandle, key: &str, value: &str) -> Result<(), CommandError> {
+    keyring_set(key, value)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "android")))]
+fn secret_delete(_app: &tauri::AppHandle, key: &str) -> Result<(), CommandError> {
+    keyring_delete(key)
+}
+
+#[tauri::command]
+pub fn get_secret(app: tauri::AppHandle, key: String) -> Result<Option<String>, CommandError> {
+    secret_get(&app, &key)
+}
+
+#[tauri::command]
+pub fn set_secret(app: tauri::AppHandle, key: String, value: String) -> Result<(), CommandError> {
+    secret_set(&app, &key, &value)
+}
+
+#[tauri::command]
+pub fn delete_secret(app: tauri::AppHandle, key: String) -> Result<(), CommandError> {
+    secret_delete(&app, &key)
+}
+
+/// Explicit Login Keychain read. On macOS this is the same store as
+/// `get_secret`. Other platforms fall back to the OS credential store so
+/// the command stays registered everywhere.
+#[tauri::command]
+pub fn login_keychain_get(
+    app: tauri::AppHandle,
+    key: String,
+) -> Result<Option<String>, CommandError> {
+    secret_get(&app, &key)
+}
+
+#[tauri::command]
+pub fn login_keychain_set(
+    app: tauri::AppHandle,
+    key: String,
+    value: String,
+) -> Result<(), CommandError> {
+    secret_set(&app, &key, &value)
+}
+
+#[tauri::command]
+pub fn login_keychain_delete(app: tauri::AppHandle, key: String) -> Result<(), CommandError> {
+    secret_delete(&app, &key)
+}
+
+/// Android WindowInsets in CSS pixels. Other platforms return zeros; the
+/// stylesheet already reads `env(safe-area-inset-*)` there.
+#[tauri::command]
+pub fn android_window_insets(
+    #[allow(unused_variables)] app: tauri::AppHandle,
+) -> Result<serde_json::Value, CommandError> {
+    #[cfg(target_os = "android")]
+    {
+        use tauri_plugin_vault_android::VaultAndroidExt;
+        let insets = app
+            .vault_android()
+            .get_insets()
+            .map_err(|e| CommandError::Other(e.to_string()))?;
+        return serde_json::to_value(insets).map_err(|e| CommandError::Other(e.to_string()));
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        Ok(serde_json::json!({
+            "top": 0.0,
+            "right": 0.0,
+            "bottom": 0.0,
+            "left": 0.0,
+            "ime": 0.0
+        }))
     }
 }
 

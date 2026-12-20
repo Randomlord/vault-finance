@@ -2879,6 +2879,14 @@ function BiometricSection() {
 
   const enrolled = !!user && enrolledIds.includes(user.id);
   const label = biometric?.label ?? "Biometric sign-in";
+  const mac = platform.platformName === "macos";
+  const android = platform.platformName === "android";
+
+  useEffect(() => {
+    // Re-check hardware when Settings opens: a finger may have been enrolled
+    // in System Settings after the app started.
+    void platform.biometricStatus().then((status) => useApp.setState({ biometric: status }));
+  }, [platform]);
 
   const reload = useCallback(() => {
     client
@@ -2943,6 +2951,11 @@ function BiometricSection() {
         instead of typing your password. The app asks for it every time it
         opens. Your biometric data never leaves this device — the server only
         sees a sign-in key it can revoke.
+        {mac
+          ? " On this Mac the key is stored in the Login Keychain, and Touch ID is used only as a local unlock check. If Touch ID is cancelled or unavailable, sign in with your password."
+          : android
+            ? " On this phone the key is stored in encrypted Android storage, and biometric unlock is used only as a local check. If the prompt is cancelled or unavailable, sign in with your password."
+            : ""}
       </p>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         <span

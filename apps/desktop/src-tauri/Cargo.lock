@@ -4172,6 +4172,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tauri-plugin-vault-android"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-plugin",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "tauri-runtime"
 version = "2.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4737,6 +4748,7 @@ dependencies = [
  "reqwest 0.12.28",
  "rustls",
  "rustls-pki-types",
+ "security-framework 2.11.1",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -4749,6 +4761,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-store",
  "tauri-plugin-updater",
+ "tauri-plugin-vault-android",
  "thiserror 2.0.21",
  "tokio",
  "webkit2gtk",

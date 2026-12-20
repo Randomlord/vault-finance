@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isAndroidUserAgent } from "../platform/androidHost.js";
 
 /**
  * How much room the window has, expressed as the three shapes the shell knows
@@ -8,15 +9,35 @@ import { useEffect, useState } from "react";
  *   wide   ≥1200  full labelled sidebar
  *   medium  900   icon rail with tooltips
  *   narrow  <900  bottom tab bar, group pages as a top tab strip
+ *
+ * Android always uses the phone tab bar. Pixel-class WebViews (Pixel 9 Pro XL
+ * reports 1344 physical pixels) would otherwise look "wide" and hide it.
  */
 export type LayoutMode = "wide" | "medium" | "narrow";
 
+export function layoutModeForWidth(width: number, android = false): LayoutMode {
+  if (android) return "narrow";
+  if (width < 900) return "narrow";
+  if (width < 1200) return "medium";
+  return "wide";
+}
+
+function androidPhone(): boolean {
+  if (typeof document !== "undefined" && document.documentElement.dataset.platform === "android") {
+    return true;
+  }
+  if (typeof navigator !== "undefined" && isAndroidUserAgent(navigator.userAgent)) {
+    // The Tauri Android app is a phone shell. Desktop browsers on Android
+    // visiting the LAN viewer are a different origin; this module only ships
+    // inside the Tauri frontend bundle.
+    return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+  }
+  return false;
+}
+
 function read(): LayoutMode {
   if (typeof window === "undefined") return "wide";
-  const w = window.innerWidth;
-  if (w < 900) return "narrow";
-  if (w < 1200) return "medium";
-  return "wide";
+  return layoutModeForWidth(window.innerWidth, androidPhone());
 }
 
 export function useLayoutMode(): LayoutMode {
@@ -30,9 +51,11 @@ export function useLayoutMode(): LayoutMode {
     const update = () => setMode(read());
     narrow.addEventListener("change", update);
     medium.addEventListener("change", update);
+    window.addEventListener("resize", update);
     return () => {
       narrow.removeEventListener("change", update);
       medium.removeEventListener("change", update);
+      window.removeEventListener("resize", update);
     };
   }, []);
 
